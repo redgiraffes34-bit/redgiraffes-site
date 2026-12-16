@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font: 1.0625rem/1.6 system-ui, sans-serif; background: light-dark(#fffaf7, #191514); color: light-dark(#241c1a, #f2eae6); }
+main { max-inline-size: 65ch; margin-inline: auto; padding: 2rem 1.25rem; }
+h1, h2 { line-height: 1.25; text-wrap: balance; }
+h1 { border-block-end: 4px solid #c0392b; padding-block-end: .5rem; }
+a { color: light-dark(#a52a1e, #ff9c8f); overflow-wrap: anywhere; }
