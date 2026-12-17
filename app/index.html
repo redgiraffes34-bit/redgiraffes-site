@@ -6,40 +6,34 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#b4472f">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://xhyxptbfbuoovwnotiik.supabase.co wss://xhyxptbfbuoovwnotiik.supabase.co; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types supabase-js default">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://xhyxptbfbuoovwnotiik.supabase.co wss://xhyxptbfbuoovwnotiik.supabase.co; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types supabase-js default">
   <title>RedGiraffes Recipes</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css?v=202612172258">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="app.css?v=202612172316">
   <script src="supabase.js" defer></script>
-  <script src="app.js?v=202612172258" type="module"></script>
+  <script src="app.js?v=202612172316" type="module"></script>
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="#/">RedGiraffes Recipes</a>
-    <button class="link" id="signout" hidden>Sign out</button>
+    <span class="brand" aria-hidden="true">🦒</span>
+    <h1 id="page-title" class="page-title">RedGiraffes</h1>
   </header>
 
-  <main id="view" tabindex="-1" aria-live="polite">
+  <main id="view" aria-live="polite">
     <p class="muted center">Loading…</p>
   </main>
 
   <nav class="tabs" id="tabs" hidden aria-label="Main">
-    <a href="#/" data-tab="library">Recipes</a>
-    <a href="#/plan" data-tab="plan">Week plan</a>
-    <a href="#/shop" data-tab="shop">Shopping</a>
-    <a href="#/new" data-tab="new">Add</a>
+    <a href="#/" data-tab="week"><span aria-hidden="true">📅</span>This week</a>
+    <a href="#/recipes" data-tab="recipes"><span aria-hidden="true">📖</span>Recipes</a>
+    <a href="#/shop" data-tab="shop"><span aria-hidden="true">🛒</span>Shopping</a>
+    <a href="#/add" data-tab="add"><span aria-hidden="true">＋</span>Add</a>
   </nav>
 
-  <dialog id="picker" aria-labelledby="picker-title">
-    <form method="dialog" class="picker">
-      <h2 id="picker-title">Choose a recipe</h2>
-      <input type="search" id="picker-q" placeholder="Search recipes" autocomplete="off" aria-label="Search recipes">
-      <ul id="picker-list" class="picker-list"></ul>
-      <button value="cancel" class="secondary">Cancel</button>
-    </form>
-  </dialog>
-
+  <dialog id="sheet" aria-label="Options"></dialog>
   <div id="toast" role="status" class="toast" hidden></div>
 </body>
 </html>
