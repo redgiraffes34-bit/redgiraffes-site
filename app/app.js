@@ -34,7 +34,7 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 function render(...nodes) {
-  view.replaceChildren(...nodes);
+  view.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ''));
   view.focus({ preventScroll: true });
 }
 function toast(msg) {
