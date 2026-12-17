@@ -1,9 +1,0 @@
-<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>rx</title></head><body><p id="o">…</p><script>
-const h=location.hash.slice(1);
-if(h){try{const d=JSON.parse(decodeURIComponent(h));localStorage.setItem('rg:'+d.key,JSON.stringify(d));}catch(e){document.title='ERR '+e}history.replaceState(null,'',location.pathname);}
-const keys=()=>Object.keys(localStorage).filter(k=>k.startsWith('rg:'));
-document.getElementById('o').textContent=keys().length+' sites stored';
-window.rgKeys=()=>keys().map(k=>k.slice(3));
-window.rgDump=()=>{const all=keys().map(k=>JSON.parse(localStorage.getItem(k)));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(all)],{type:'application/json'}));a.download='rg-all.json';document.body.append(a);a.click();return all.length};
-window.rgClear=()=>{keys().forEach(k=>localStorage.removeItem(k));return 'cleared'};
-</script></body></html>
