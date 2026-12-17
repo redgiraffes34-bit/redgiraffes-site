@@ -112,3 +112,8 @@ dialog::backdrop { background: oklch(0% 0 0 / 0.45); }
   .tile { transition: transform 0.15s; }
   .tile:active { transform: scale(0.98); }
 }
+
+.aisle { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 1.4em 0 0.2em; }
+.amt { color: var(--muted); font-weight: 400; }
+.cupboard { margin: 1.2rem 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.9rem; }
+.cupboard summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }

@@ -1,6 +1,8 @@
 // RedGiraffes Recipes — private recipe app for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it works under Trusted Types.
 
+import { buildList } from './shop.js';
+
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
 
@@ -374,43 +376,37 @@ async function shopView(params) {
   ]);
   if (error) throw error;
   if (e2) throw e2;
-  // Combine identical lines across recipes; keep which recipes need each.
-  const items = new Map();
-  for (const p of plan) {
-    for (const ing of p.recipes?.ingredients || []) {
-      const key = ing.trim();
-      const k = key.toLowerCase();
-      if (!items.has(k)) items.set(k, { text: key, from: new Set(), count: 0 });
-      const it = items.get(k);
-      it.from.add(p.recipes.title);
-      it.count++;
-    }
-  }
-  const checked = new Map(marks.map((m) => [m.item.toLowerCase(), m]));
+  const lines = plan.flatMap((p) => (p.recipes?.ingredients || []).map((text) => ({ text, recipe: p.recipes.title })));
+  const { buy, check } = buildList(lines);
+  const marked = new Map(marks.map((m) => [m.item.toLowerCase(), m]));
   const extras = marks.filter((m) => m.is_extra);
-  const noIng = [...new Set(plan.filter((p) => !p.recipes?.ingredients?.length).map((p) => p.recipes?.title))];
 
-  async function toggle(text, isExtra, box) {
-    const m = checked.get(text.toLowerCase());
+  async function toggle(key, isExtra, box) {
+    const m = marked.get(key.toLowerCase());
     if (m) {
       const { error } = await db.from('shopping').update({ checked: box.checked }).eq('id', m.id);
       if (error) return fail(error);
       m.checked = box.checked;
     } else {
-      const { data, error } = await db.from('shopping').insert({ week_start: wk, item: text, is_extra: isExtra, checked: box.checked }).select().single();
+      const { data, error } = await db.from('shopping').insert({ week_start: wk, item: key, is_extra: isExtra, checked: box.checked }).select().single();
       if (error) return fail(error);
-      checked.set(text.toLowerCase(), data);
+      marked.set(key.toLowerCase(), data);
     }
   }
-  const line = (text, sub, isExtra) => {
-    const box = h('input', { type: 'checkbox', checked: !!checked.get(text.toLowerCase())?.checked, onchange: () => toggle(text, isExtra, box) });
-    return h('li', {}, h('label', { class: 'check' }, box, h('span', {}, text, sub && h('small', {}, sub))));
+  const row = (it, isExtra = false) => {
+    const key = isExtra ? it.item : it.key;
+    const box = h('input', { type: 'checkbox', checked: !!marked.get(key.toLowerCase())?.checked, onchange: () => toggle(key, isExtra, box) });
+    return h('li', {}, h('label', { class: 'check' }, box,
+      h('span', {},
+        isExtra ? it.item : [h('b', {}, it.name), it.amount ? h('span', { class: 'amt' }, ' · ' + it.amount) : null],
+        !isExtra && h('small', {}, it.recipes.join(', ')))));
   };
   const extraIn = h('input', { placeholder: 'Add something else', 'aria-label': 'Add an item' });
-  const sorted = [...items.values()].sort((a, b) => a.text.localeCompare(b.text));
-
-  const copyText = () => [...sorted.map((i) => i.text + (i.count > 1 ? ` (×${i.count})` : '')), ...extras.map((e) => e.item)]
-    .filter((t) => !checked.get(t.replace(/ \(×\d+\)$/, '').toLowerCase())?.checked).join('\n');
+  const isTicked = (k) => !!marked.get(k.toLowerCase())?.checked;
+  const copyText = () => [
+    ...buy.flatMap((g) => [`${g.aisle}:`, ...g.items.filter((i) => !isTicked(i.key)).map((i) => `- ${i.name}${i.amount ? ' (' + i.amount + ')' : ''}`)]),
+    ...extras.filter((e) => !e.checked).map((e) => `- ${e.item}`),
+  ].join('\n');
 
   render(
     h('div', { class: 'weeknav' },
@@ -418,9 +414,8 @@ async function shopView(params) {
       h('h1', {}, `Shopping · ${fmtDay.format(start)}`),
       h('a', { class: 'button secondary', href: `#/shop?w=${iso(addDays(start, 7))}`, 'aria-label': 'Next week' }, '›')),
     plan.length ? null : h('p', { class: 'note' }, 'Nothing planned this week yet. ', h('a', { href: `#/plan?w=${wk}` }, 'Plan some meals')),
-    noIng.length ? h('p', { class: 'note' }, 'No ingredients saved for: ', noIng.join(', ')) : null,
-    h('ul', { class: 'shop' }, sorted.map((i) => line(i.text, [...i.from].join(', ') + (i.count > 1 ? ` · ×${i.count}` : ''), false))),
-    extras.length ? [h('h2', {}, 'Extras'), h('ul', { class: 'shop' }, extras.map((e) => line(e.item, null, true)))] : null,
+    buy.map((g) => [h('h2', { class: 'aisle' }, g.aisle), h('ul', { class: 'shop' }, g.items.map((i) => row(i)))]),
+    extras.length ? [h('h2', { class: 'aisle' }, 'Extras'), h('ul', { class: 'shop' }, extras.map((e) => row(e, true)))] : null,
     h('form', {
       class: 'row', onsubmit: async (e) => {
         e.preventDefault();
@@ -431,6 +426,9 @@ async function shopView(params) {
         route();
       },
     }, extraIn, h('button', { class: 'secondary' }, 'Add')),
+    check.length ? h('details', { class: 'cupboard' },
+      h('summary', {}, `Check you have (${check.length}) — small amounts and cupboard staples`),
+      h('ul', { class: 'shop' }, check.map((i) => row(i)))) : null,
     h('div', { class: 'actions' },
       h('button', { class: 'secondary', onclick: async () => { await navigator.clipboard.writeText(copyText()); toast('Copied what’s left'); } }, 'Copy list'),
       navigator.share && h('button', { class: 'secondary', onclick: () => navigator.share({ title: 'Shopping list', text: copyText() }).catch(() => {}) }, 'Share'),
