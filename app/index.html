@@ -12,9 +12,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=202612172319b">
+  <link rel="stylesheet" href="app.css?v=202612172329c">
   <script src="supabase.js" defer></script>
-  <script src="app.js?v=202612172319b" type="module"></script>
+  <script src="app.js?v=202612172329c" type="module"></script>
 </head>
 <body>
   <header class="top">
@@ -23,7 +23,7 @@
   </header>
 
   <main id="view" aria-live="polite">
-    <p class="muted center">Loading…</p>
+    <div class="skeleton" aria-label="Loading"><div></div><div></div><div></div><div></div></div>
   </main>
 
   <nav class="tabs" id="tabs" hidden aria-label="Main">

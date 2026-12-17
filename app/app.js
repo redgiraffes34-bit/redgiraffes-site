@@ -1,8 +1,8 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine } from './shop.js?v=202612172319b';
-import { suggest, whyText, isDinner } from './suggest.js?v=202612172319b';
-import { parseRecipeText } from './parse-text.js?v=202612172319b';
+import { buildList, scaleLine } from './shop.js?v=202612172329c';
+import { suggest, whyText, isDinner } from './suggest.js?v=202612172329c';
+import { parseRecipeText } from './parse-text.js?v=202612172329c';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
@@ -42,6 +42,7 @@ function h(tag, props = {}, ...kids) {
 }
 function fill(el, ...nodes) { el.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== '')); }
 function render(title, ...nodes) {
+  queueMicrotask(() => { highlightId = null; });
   titleEl.textContent = title;
   document.title = title === 'RedGiraffes' ? 'RedGiraffes Recipes' : `${title} · RedGiraffes`;
   view.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ''));
@@ -64,6 +65,8 @@ function addDays(d, n) { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n)
 function mins(n) { if (!n) return null; return n >= 60 ? `${Math.floor(n / 60)} h${n % 60 ? ' ' + (n % 60) + ' min' : ''}` : `${n} min`; }
 function fail(e) { console.error(e); toast(e?.message || 'Something went wrong'); }
 const img = (url, cls = '') => { const u = safeUrl(url); return u ? h('img', { class: cls, src: u, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('div', { class: `noimg ${cls}` }); };
+const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } };
+let highlightId = null; // plan row to animate after the next render
 const factorFor = (r, serves) => (r.base_servings ? serves / r.base_servings : 1);
 
 // ---------- data ----------
@@ -71,7 +74,7 @@ const cache = { recipes: null, stats: new Map() };
 async function loadRecipes(force = false) {
   if (cache.recipes && !force) return cache.recipes;
   const [{ data, error }, s] = await Promise.all([
-    db.from('recipes').select('id,title,section,image_url,ingredients,total_min,base_servings,source_url').order('title'),
+    db.from('recipes').select('id,title,section,image_url,ingredients,total_min,base_servings,source_url,created_at').order('title'),
     db.from('recipe_stats').select('*'),
   ]);
   if (error) throw error;
@@ -179,6 +182,7 @@ async function weekView(params) {
     const { data, error } = await db.from('plan').insert({ day: iso(day), recipe_id: s.recipe.id, servings: DEFAULT_SERVES, kind: 'cook' }).select().single();
     if (error) return fail(error);
     plan.push(data);
+    highlightId = data.id; buzz();
     return s;
   }
   async function fillWeek(btn) {
@@ -193,8 +197,32 @@ async function weekView(params) {
     const prev = p.recipe_id;
     const { error } = await db.from('plan').update({ recipe_id: s.recipe.id }).eq('id', p.id);
     if (error) return fail(error);
+    highlightId = p.id; buzz();
     route();
     toast(`Swapped for ${s.recipe.title}`, { label: 'Undo', run: async () => { await db.from('plan').update({ recipe_id: prev }).eq('id', p.id); route(); } });
+  }
+  async function more(p, r) {
+    const choice = await openSheet(r.title, (close) => h('div.menu',
+      h('button.menu-item', { onclick: () => close('swap') }, '↻  Swap for another idea'),
+      h('button.menu-item', { onclick: () => close('move') }, '📅  Move to another night'),
+      h('div.menu-item.static', h('span', {}, '👥  Cooking for'), stepper(p.servings, async (v) => { await db.from('plan').update({ servings: v }).eq('id', p.id); p.servings = v; })),
+      h('a.menu-item', { href: `#/r/${r.id}?s=${p.servings}`, onclick: () => close(null) }, '📖  Open recipe'),
+      h('button.menu-item.danger', { onclick: () => close('remove') }, '✕  Remove from plan')));
+    if (choice === 'swap') return swap(p);
+    if (choice === 'remove') return remove(p);
+    if (choice === 'move') {
+      const day = await openSheet('Move to…', (close) => h('ul.pick-list', days.filter((d) => iso(d) !== p.day && (!isThisWeek || d >= today)).map((d) => {
+        const taken = plan.filter((x) => x.day === iso(d)).map((x) => (x.kind === 'cook' ? byId(x.recipe_id)?.title : x.kind === 'out' ? 'Eating out' : 'Leftovers')).join(', ');
+        return h('li', {}, h('button.pick', { onclick: () => close(d) }, h('span', {}, h('b', {}, fmtWeekday.format(d)), h('small', {}, taken ? `${taken} — swaps places` : 'free'))));
+      })));
+      if (!day) return;
+      const other = plan.find((x) => x.day === iso(day));
+      await db.from('plan').update({ day: iso(day) }).eq('id', p.id);
+      if (other) await db.from('plan').update({ day: p.day }).eq('id', other.id);
+      highlightId = p.id; buzz();
+      return route();
+    }
+    if (choice === null) route(); // servings may have changed
   }
   async function remove(p) {
     const { error } = await db.from('plan').delete().eq('id', p.id);
@@ -230,13 +258,13 @@ async function weekView(params) {
         }
         const r = byId(p.recipe_id);
         if (!r) return null;
-        return h('div.meal',
+        return h('div.meal', { class: highlightId === p.id ? 'pop' : '' },
           h('a.meal-main', { href: `#/r/${r.id}?s=${p.servings}` }, img(r.image_url, 'thumb'),
             h('span', {}, h('b', {}, r.title), h('small', {}, [mins(r.total_min), `for ${p.servings}`].filter(Boolean).join(' · ')))),
           h('div.meal-actions',
             isToday ? h('a.button.primary.small', { href: `#/cook/${r.id}?s=${p.servings}` }, 'Cook') : null,
             h('button.icon', { 'aria-label': `Swap ${r.title} for another idea`, title: 'Swap', onclick: () => swap(p) }, '↻'),
-            h('button.icon', { 'aria-label': `Remove ${r.title}`, title: 'Remove', onclick: () => remove(p) }, '✕')));
+            h('button.icon', { 'aria-label': `More options for ${r.title}`, title: 'More', onclick: () => more(p, r) }, '⋯')));
       }),
       entries.length || past ? null : h('div.empty-actions',
         h('button.small.primary-soft', { onclick: async (e) => { e.currentTarget.disabled = true; const s = await suggestFor(d); if (s) { route(); const why = whyText(s.recipe, s.shared, d); toast(why ? `Suggested — ${why}` : 'Suggested — tap ↻ for another'); } } }, '✨ Suggest'),
@@ -261,7 +289,9 @@ async function weekView(params) {
 // ---------- recipes library ----------
 async function recipesView(params) {
   await loadRecipes();
-  const state = { q: params.get('q') || '', f: params.get('f') || 'all', s: params.get('s') || '', sort: params.get('sort') || 'az' };
+  const anyCooked = [...cache.stats.values()].some((x) => x.times_cooked > 0);
+  const defSort = anyCooked ? 'fav' : 'az';
+  const state = { q: params.get('q') || '', f: params.get('f') || 'all', s: params.get('s') || '', sort: params.get('sort') || defSort };
   const sections = [...new Set(cache.recipes.map((r) => r.section).filter((s) => s && s !== '(no section)'))].sort();
   const search = h('input', { type: 'search', value: state.q, placeholder: `Search ${cache.recipes.length} recipes or an ingredient`, 'aria-label': 'Search recipes', autocomplete: 'off' });
   const list = h('ul.grid');
@@ -269,8 +299,9 @@ async function recipesView(params) {
   const secSel = h('select', { 'aria-label': 'Section', onchange: () => { state.s = secSel.value; draw(); } },
     h('option', { value: '' }, 'All sections'), sections.map((s) => h('option', { value: s }, s)));
   secSel.value = state.s;
-  const sortSel = h('select', { 'aria-label': 'Sort', onchange: () => { state.sort = sortSel.value; draw(); } },
-    h('option', { value: 'az' }, 'A–Z'), h('option', { value: 'most' }, 'Most made'), h('option', { value: 'recent' }, 'Recently made'), h('option', { value: 'quick' }, 'Quickest'));
+  const sortSel = h('select', { 'aria-label': 'Sort by', onchange: () => { state.sort = sortSel.value; draw(); } },
+    h('option', { value: 'fav' }, 'Favourites'), h('option', { value: 'az' }, 'A–Z'), h('option', { value: 'recent' }, 'Recently made'),
+    h('option', { value: 'forgot' }, 'Longest since made'), h('option', { value: 'quick' }, 'Quickest'), h('option', { value: 'new' }, 'Newest added'));
   sortSel.value = state.sort;
   const FILTERS = [['all', 'All'], ['quick', 'Under 30 min'], ['fresh', 'Not made lately'], ['never', 'Never made']];
   const chips = h('div.chips', { role: 'group', 'aria-label': 'Filter' }, FILTERS.map(([k, label]) =>
@@ -278,7 +309,7 @@ async function recipesView(params) {
   const cutoff = iso(addDays(todayUTC(), -28));
 
   function draw() {
-    const p = new URLSearchParams(Object.entries(state).filter(([k, v]) => v && !(k === 'f' && v === 'all') && !(k === 'sort' && v === 'az')));
+    const p = new URLSearchParams(Object.entries(state).filter(([k, v]) => v && !(k === 'f' && v === 'all') && !(k === 'sort' && v === defSort)));
     history.replaceState(null, '', '#/recipes' + (p.size ? '?' + p : ''));
     const n = state.q.toLowerCase();
     let rows = cache.recipes.filter((r) => (!state.s || r.section === state.s) &&
@@ -286,21 +317,29 @@ async function recipesView(params) {
     if (state.f === 'quick') rows = rows.filter((r) => r.total_min && r.total_min <= 30);
     if (state.f === 'fresh') rows = rows.filter((r) => !statOf(r.id).last_cooked || statOf(r.id).last_cooked < cutoff);
     if (state.f === 'never') rows = rows.filter((r) => !statOf(r.id).times_cooked);
-    if (state.sort === 'most') rows = rows.toSorted((a, b) => statOf(b.id).times_cooked - statOf(a.id).times_cooked);
+    if (state.sort === 'fav') rows = rows.toSorted((a, b) => statOf(b.id).times_cooked - statOf(a.id).times_cooked || (statOf(b.id).last_cooked || '').localeCompare(statOf(a.id).last_cooked || ''));
+    if (state.sort === 'forgot') rows = rows.filter((r) => statOf(r.id).last_cooked).toSorted((a, b) => statOf(a.id).last_cooked.localeCompare(statOf(b.id).last_cooked));
+    if (state.sort === 'new') rows = rows.toSorted((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     if (state.sort === 'recent') rows = rows.toSorted((a, b) => (statOf(b.id).last_cooked || '').localeCompare(statOf(a.id).last_cooked || ''));
     if (state.sort === 'quick') rows = rows.toSorted((a, b) => (a.total_min || 999) - (b.total_min || 999));
     count.textContent = `${rows.length} recipe${rows.length === 1 ? '' : 's'}`;
+    favStrip.hidden = !!(state.q || state.s || state.f !== 'all');
     list.replaceChildren(...rows.map((r) => {
       const st = statOf(r.id);
-      return h('li', {}, h('a.tile', { href: `#/r/${r.id}` }, img(r.image_url),
+      return h('li', {}, h('a.tile', { href: `#/r/${r.id}` }, st.times_cooked >= 3 ? h('span.fav', { 'aria-label': 'Favourite' }, '♥') : null, img(r.image_url),
         h('span.title', {}, r.title),
         h('span.meta', {}, [mins(r.total_min), st.times_cooked ? `made ${st.times_cooked}×` : null].filter(Boolean).join(' · ') || r.section || '')));
     }));
   }
+  const favs = cache.recipes.filter((r) => statOf(r.id).times_cooked > 0)
+    .toSorted((a, b) => statOf(b.id).times_cooked - statOf(a.id).times_cooked).slice(0, 10);
+  const favStrip = favs.length >= 3 ? h('section.strip', h('h2', {}, 'Your favourites'),
+    h('ul.strip-list', favs.map((r) => h('li', {}, h('a.strip-card', { href: `#/r/${r.id}` }, img(r.image_url),
+      h('b', {}, r.title), h('small', {}, `made ${statOf(r.id).times_cooked}×`)))))) : h('span', { hidden: true });
   let t;
   search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.q = search.value.trim(); draw(); }, 120); });
   draw();
-  render('Recipes', search, chips, h('div.toolbar', secSel, sortSel), count, list,
+  render('Recipes', search, favStrip, chips, h('div.toolbar', secSel, sortSel), count, list,
     h('p.center', {}, h('button.link', { onclick: async () => { await db.auth.signOut(); invalidate(); location.hash = '#/'; route(); } }, 'Sign out')));
 }
 
@@ -316,6 +355,8 @@ async function recipeView(id, params) {
   const drawIng = () => ingList.replaceChildren(...r.ingredients.map((i) => h('li', {}, scaleLine(i, factorFor(r, serves)))));
   drawIng();
   const src = safeUrl(r.source_url);
+  const { data: upcoming } = await db.from('plan').select('day').eq('recipe_id', id).gte('day', iso(todayUTC())).order('day').limit(1);
+  const plannedNote = upcoming?.length ? h('p.planned-note', {}, `📅 Planned for ${iso(todayUTC()) === upcoming[0].day ? 'tonight' : fmtWeekday.format(utcDay(upcoming[0].day))}`) : null;
   const made = cooked?.length ? `Made ${cooked.length}× · last ${fmtShort.format(utcDay(cooked[0].cooked_on))}` : 'Not made yet';
 
   async function planIt() {
@@ -340,6 +381,7 @@ async function recipeView(id, params) {
       img(r.image_url, 'hero'),
       h('h1', {}, r.title),
       h('p.muted', {}, [r.section, mins(r.total_min) && `⏱ ${mins(r.total_min)}`, made].filter(Boolean).join(' · ')),
+      plannedNote,
       h('div.actions',
         h('a.button.primary.big', { href: `#/cook/${id}?s=${serves}`, onclick: (e) => { e.currentTarget.href = `#/cook/${id}?s=${serves}`; } }, '👩‍🍳  Start cooking'),
         h('button.big', { onclick: planIt }, '📅  Plan it')),
@@ -406,7 +448,10 @@ async function cookView(id, params) {
   const progress = h('div.progress', h('span'));
   const back = h('button.big', { onclick: () => go(i - 1) }, '‹ Back');
   const next = h('button.primary.big', { onclick: () => go(i + 1) }, 'Next ›');
-  const exit = () => { document.body.classList.remove('cooking'); keepAwake(false); location.hash = `#/r/${id}?s=${serves}`; };
+  let speak = localStorage.getItem('rg-speak') === '1';
+  const say = (text) => { if (!speak || !('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); };
+  const speakBtn = 'speechSynthesis' in window ? h('button.icon', { 'aria-pressed': String(speak), 'aria-label': 'Read steps aloud', title: 'Read aloud', onclick: () => { speak = !speak; localStorage.setItem('rg-speak', speak ? '1' : '0'); speakBtn.setAttribute('aria-pressed', String(speak)); if (speak && i > 0 && i <= steps.length) say(steps[i - 1]); else speechSynthesis.cancel(); } }, '🔊') : null;
+  const exit = () => { try { speechSynthesis.cancel(); } catch { /* none */ } document.body.classList.remove('cooking'); keepAwake(false); location.hash = `#/r/${id}?s=${serves}`; };
 
   function go(n) {
     i = Math.max(0, Math.min(total - 1, n));
@@ -425,6 +470,7 @@ async function cookView(id, params) {
         const n = +(m[2] || m[1]); const isH = /^h/i.test(m[3]);
         return { label: m[0], minutes: isH ? n * 60 : n };
       }).filter((x) => x.minutes > 0 && x.minutes <= 600);
+      say(text);
       fill(stage, h('p.step-no', {}, `Step ${i} of ${steps.length}`), h('p.step-text', {}, text),
         found.length ? h('div.timer-offers', found.map((x) => h('button', { onclick: () => startTimer(`Step ${i}`, x.minutes, timerBar) }, `⏱ Start ${x.label} timer`))) : null);
     } else {
@@ -437,10 +483,11 @@ async function cookView(id, params) {
   // swipe
   let x0 = null;
   stage.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('keydown', function keys(e) { if (!stage.isConnected) return removeEventListener('keydown', keys); if (e.key === 'ArrowRight' || e.key === ' ') go(i + 1); if (e.key === 'ArrowLeft') go(i - 1); });
   stage.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 60) go(i + (dx < 0 ? 1 : -1)); x0 = null; });
 
   render(r.title, h('div.cook',
-    h('div.cook-head', h('button.icon', { 'aria-label': 'Close cooking mode', onclick: exit }, '✕'), h('b', {}, r.title), timerBar),
+    h('div.cook-head', h('button.icon', { 'aria-label': 'Close cooking mode', onclick: exit }, '✕'), h('b', {}, r.title), timerBar, speakBtn),
     progress, stage, h('div.cook-nav', back, next)));
   drawTimers(timerBar);
   go(0);
@@ -461,18 +508,23 @@ async function shopView(params) {
   const meals = plan.map((p) => ({ ...p, r: byId(p.recipe_id) })).filter((m) => m.r);
   const lines = meals.flatMap((m) => m.r.ingredients.map((text) => ({ text, recipe: m.r.title, factor: factorFor(m.r, m.servings) })));
   const { buy, check } = buildList(lines);
+  try { localStorage.setItem('rg-shop', JSON.stringify({ wk, range: `${fmtShort.format(start)} – ${fmtShort.format(end)}`, buy, check, extras: marks.filter((m) => m.is_extra).map((m) => m.item), ticked: marks.filter((m) => m.checked).map((m) => m.item.toLowerCase()) })); } catch { /* storage full */ }
   const marked = new Map(marks.map((m) => [m.item.toLowerCase(), m]));
   const extras = marks.filter((m) => m.is_extra);
   const isTicked = (k) => !!marked.get(k.toLowerCase())?.checked;
   const remaining = h('p.muted.small');
+  const bar = h('div.shop-progress', { 'aria-hidden': 'true' }, h('span'));
   const allItems = [...buy.flatMap((g) => g.items.map((i) => i.key)), ...extras.map((e) => e.item)];
   const updateRemaining = () => {
     const left = allItems.filter((k) => !isTicked(k)).length;
-    remaining.textContent = left ? `${left} to get` : 'All done 🎉';
+    remaining.textContent = left ? `${left} of ${allItems.length} to get` : 'All done 🎉';
+    bar.firstChild.style.width = `${allItems.length ? ((allItems.length - left) / allItems.length) * 100 : 0}%`;
+    bar.classList.toggle('done', !left && allItems.length > 0);
   };
 
   async function toggle(key, isExtra, li, checked) {
     li.classList.toggle('got', checked);
+    if (checked) buzz(12);
     const m = marked.get(key.toLowerCase());
     const q = m ? db.from('shopping').update({ checked }).eq('id', m.id).select().single()
       : db.from('shopping').insert({ week_start: wk, item: key, is_extra: isExtra, checked }).select().single();
@@ -508,6 +560,7 @@ async function shopView(params) {
     meals.length
       ? h('div.for', meals.map((m) => h('a.for-chip', { href: `#/r/${m.r.id}?s=${m.servings}` }, `${fmtDay.format(utcDay(m.day)).split(' ')[0]} · ${m.r.title}`)))
       : h('p.note', {}, 'No dinners planned this week. ', h('a', { href: `#/?w=${wk}` }, 'Plan the week')),
+    meals.length ? bar : null,
     meals.length ? h('div.shop-actions',
       remaining,
       h('button.small', { onclick: async () => { await navigator.clipboard.writeText(ocadoText()); toast('Copied — in Ocado, paste into “Search multiple items”'); } }, 'Copy for Ocado'),
@@ -527,6 +580,25 @@ async function shopView(params) {
     check.length ? h('details.cupboard',
       h('summary', {}, h('b', {}, `Check you have (${check.length})`), h('small', {}, 'Cupboard staples and small amounts')),
       h('ul.shop', check.map((i) => row(i)))) : null);
+}
+
+// Offline in the supermarket: show the last list we loaded, ticks kept on this phone.
+function offlineShop() {
+  let snap;
+  try { snap = JSON.parse(localStorage.getItem('rg-shop')); } catch { /* none */ }
+  if (!snap) return render('Shopping', h('p.note', {}, 'You’re offline and there’s no saved list on this phone yet.'));
+  const ticked = new Set(snap.ticked);
+  const save = () => { snap.ticked = [...ticked]; localStorage.setItem('rg-shop', JSON.stringify(snap)); };
+  const row = (key, name, amount) => {
+    const box = h('input', { type: 'checkbox', checked: ticked.has(key.toLowerCase()) });
+    const li = h('li', { class: box.checked ? 'got' : '' }, h('label.check', {}, box, h('span', {}, h('b', {}, name), amount ? h('span.amt', {}, amount) : null)));
+    box.addEventListener('change', () => { box.checked ? ticked.add(key.toLowerCase()) : ticked.delete(key.toLowerCase()); li.classList.toggle('got', box.checked); save(); buzz(12); });
+    return li;
+  };
+  render('Shopping',
+    h('p.note', {}, `📶 Offline — showing your list for ${snap.range}. Ticks are kept on this phone.`),
+    snap.buy.map((g) => [h('h2.aisle', {}, g.aisle), h('ul.shop', g.items.map((i) => row(i.key, i.name, i.amount)))]),
+    snap.extras.length ? [h('h2.aisle', {}, 'Extras'), h('ul.shop', snap.extras.map((e) => row(e, e)))] : null);
 }
 
 // ---------- add a recipe ----------
@@ -655,6 +727,7 @@ async function route() {
     else await weekView(params);
   } catch (e) {
     if (e?.status === 401) return signInView();
+    if (parts[0] === 'shop' && (!navigator.onLine || /fetch|network/i.test(e?.message || ''))) return offlineShop();
     console.error(e);
     render('Oops', h('p.note', {}, 'Couldn’t load that. ', e?.message || ''), h('button', { onclick: route }, 'Try again'));
   }
@@ -669,7 +742,11 @@ async function route() {
     history.replaceState(null, '', location.pathname + '#/add?' + p);
   }
 }
-addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
+addEventListener('hashchange', () => {
+  const go = () => { scrollTo(0, 0); return route(); };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go);
+  else go();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && !document.body.classList.contains('cooking') && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea')) { invalidate(); route(); }
 });

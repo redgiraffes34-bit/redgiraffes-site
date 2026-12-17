@@ -81,6 +81,7 @@ function num(s) {
 const QTY = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d+\s*[¼½¾⅓⅔⅛⅕]|[¼½¾⅓⅔⅛⅕]|\d+(?:[.,]\d+)?)`;
 
 export function parseLine(raw) {
+  raw = raw.replace(/(^|\s)(\d+)-(\d+\/\d+)/, '$1$2 $3');
   let s = ' ' + raw.toLowerCase().replace(/\u00a0/g, ' ').replace(/[–—]/g, '-') + ' ';
   s = s.replace(/\([^)]*\)/g, ' ');                       // drop (notes)
   s = s.replace(/\b(a|an|one)\s+(?=[a-z])/, ' 1 ');        // "a pinch" -> "1 pinch"
@@ -115,7 +116,9 @@ export function parseLine(raw) {
   if (unit === 'thumb') { unit = 'piece'; qty = 1; }
   if (unit === 'kg') { unit = 'g'; qty *= 1000; }
   if (unit === 'l') { unit = 'ml'; qty *= 1000; }
-  for (const [re, canon] of SYNONYMS) if (re.test(name)) { name = canon; break; }
+  if (!/\b(soup|sauce|stock|powder|paste|purée|puree|granules|seasoning|ketchup|chutney|pesto|juice)\b/.test(name) || /^(chicken|beef|vegetable) stock/.test(name)) {
+    for (const [re, canon] of SYNONYMS) if (re.test(name)) { name = canon; break; }
+  }
   if (!name) name = raw.trim().toLowerCase();
   if (unit === 'leaf' && /^bay$/.test(name)) { name = 'bay leaves'; unit = null; }
   if (/^bay leaf$/.test(name)) name = 'bay leaves';
@@ -240,6 +243,7 @@ export function buildList(lines) {
 // Scale the leading quantity of an ingredient line for display ("2 onions" x2 -> "4 onions").
 export function scaleLine(text, factor) {
   if (!factor || Math.abs(factor - 1) < 0.01) return text;
+  text = text.replace(/^(\s*)(\d+)-(\d+\/\d+)/, '$1$2 $3');
   const re = new RegExp(String.raw`^(\s*)${QTY}(?:\s*(-|to)\s*${QTY})?`);
   const m = text.match(re);
   if (!m) return text;
