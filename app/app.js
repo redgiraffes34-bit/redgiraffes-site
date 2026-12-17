@@ -1,8 +1,8 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine } from './shop.js?v=202612172316';
-import { suggest, whyText, isDinner } from './suggest.js?v=202612172316';
-import { parseRecipeText } from './parse-text.js?v=202612172316';
+import { buildList, scaleLine } from './shop.js?v=202612172319b';
+import { suggest, whyText, isDinner } from './suggest.js?v=202612172319b';
+import { parseRecipeText } from './parse-text.js?v=202612172319b';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';

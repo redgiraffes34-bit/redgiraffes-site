@@ -57,11 +57,12 @@ const AISLES = [
   ['Pasta, rice & grains', /\b(pasta|spaghetti|penne|linguine|rigatoni|fusilli|tagliatelle|lasagne|lasagna|macaroni|orzo|gnocchi|noodles|rice|couscous|quinoa|bulgur|oats|flour|polenta)/],
   ['Herbs & spices', /\b(salt|pepper|paprika|cumin|turmeric|cinnamon|nutmeg|oregano|thyme|bay|chilli flakes|chilli powder|powder|garam masala|spice|seasoning|cajun|dried|seeds|cloves$|cardamom|star anise)/],
   ['Frozen', /\b(frozen)/],
+  ['Drinks', /\b(wine|beer|ale|cider|stout|lager|sherry|port|brandy|rum|vodka|gin|whisk(e)?y|juice)/],
   ['Baking & cupboard', /\b(sugar|honey|syrup|baking|bicarbonate|vanilla|cocoa|chocolate|nuts|almonds|walnuts|cashews|pine nuts|raisins|dried fruit|oil)/],
 ];
 
 const CUP_ML = 240;
-const CUP_G = [[/rice/, 185], [/flour/, 125], [/sugar/, 200], [/cheese|cheddar|parmesan|mozzarella/, 100], [/peas|sweetcorn|corn/, 140], [/spinach|kale|rocket/, 30], [/oats/, 90], [/breadcrumbs|panko/, 60], [/nuts|almonds|cashews/, 140], [/beans|chickpeas|lentils/, 180], [/pasta|macaroni|orzo/, 100], [/broccoli|cauliflower|mushrooms|tomatoes|onions|carrots|peppers|celery|courgette/, 120]];
+const CUP_G = [[/yogh?urt|crème fraîche|creme fraiche|sour cream/, 245], [/rice/, 185], [/flour/, 125], [/sugar/, 200], [/cheese|cheddar|parmesan|mozzarella/, 100], [/peas|sweetcorn|corn/, 140], [/spinach|kale|rocket/, 30], [/oats/, 90], [/breadcrumbs|panko/, 60], [/nuts|almonds|cashews/, 140], [/beans|chickpeas|lentils/, 180], [/pasta|macaroni|orzo/, 100], [/broccoli|cauliflower|mushrooms|tomatoes|onions|carrots|peppers|celery|courgette/, 120]];
 const LIQUID = /\b(milk|cream|stock|broth|water|wine|juice|oil|vinegar|sauce|passata|coconut milk|beer|cider)\b/;
 
 function num(s) {

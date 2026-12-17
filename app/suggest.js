@@ -1,12 +1,12 @@
 // Dinner suggestions: quick on weeknights, no recent repeats,
 // share fresh ingredients with the rest of the week, vary the cuisine.
-import { _parse } from './shop.js?v=202612172316';
+import { _parse } from './shop.js?v=202612172319b';
 
 const FRESH = /\b(onion|garlic|carrot|potato|tomato|pepper|courgette|aubergine|leek|celery|spinach|kale|lettuce|cabbage|cauliflower|broccoli|mushroom|squash|sweet potato|parsnip|cucumber|avocado|lemon|lime|ginger|chilli|spring onion|coriander|parsley|basil|mint|green beans|peas|chicken|beef|pork|lamb|turkey|mince|bacon|chorizo|sausage|salmon|cod|prawn|fish|cream|cheese|cheddar|parmesan|mozzarella|feta|halloumi|yoghurt|crème fraîche)/;
 const STAPLE = /\b(salt|pepper|oil|sugar|flour|stock|water|spice|powder|dried|paprika|cumin)\b/;
 
 const NOT_DINNER_SECTION = /^(desert|dessert|herbs and spice mixes|breakfast|bread|jams and chutney|baking|drinks)$/i;
-const NOT_DINNER_TITLE = /\b(brownies?|cakes?|cookies?|muffins?|scones?|bread|loaf|jam|chutney|dressing|seasoning|spice mix|rub|breakfast|pancakes?|granola|smoothie|pudding|tart|crumble|fudge|biscuits?|marinade|stock|gravy|pickle|salsa|dip|hummus|tzatziki)\b/i;
+const NOT_DINNER_TITLE = /\b(brownies?|cakes?|cookies?|muffins?|scones?|bread|loaf|jam|chutney|dressing|seasoning|spice mix|rub|breakfast|pancakes?|granola|smoothie|pudding|tart|crumble|fudge|biscuits?|marinade|stock|gravy|pickle|salsa|dip|hummus|tzatziki|pico de gallo|guacamole|coleslaw|slaw)\b/i;
 const SIDE_SECTION = /^(vegetables|potatoes|salad)$/i;
 export const isDinner = (r) => !NOT_DINNER_SECTION.test(r.section || '') && !NOT_DINNER_TITLE.test(r.title || '');
 
