@@ -1,7 +1,7 @@
 // RedGiraffes Recipes — private recipe app for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it works under Trusted Types.
 
-import { buildList } from './shop.js';
+import { buildList } from './shop.js?v=202612172258';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
