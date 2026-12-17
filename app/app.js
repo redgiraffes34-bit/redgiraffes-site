@@ -371,7 +371,7 @@ async function shopView(params) {
   const end = addDays(start, 6);
   const wk = iso(start);
   const [{ data: plan, error }, { data: marks, error: e2 }] = await Promise.all([
-    db.from('plan').select('recipe_id,recipes(title,ingredients)').gte('day', wk).lte('day', iso(end)),
+    db.from('plan').select('day,recipe_id,recipes(title,ingredients)').gte('day', wk).lte('day', iso(end)).order('day'),
     db.from('shopping').select('*').eq('week_start', wk).order('created_at'),
   ]);
   if (error) throw error;
@@ -413,7 +413,9 @@ async function shopView(params) {
       h('a', { class: 'button secondary', href: `#/shop?w=${iso(addDays(start, -7))}`, 'aria-label': 'Previous week' }, '‹'),
       h('h1', {}, `Shopping · ${fmtDay.format(start)}`),
       h('a', { class: 'button secondary', href: `#/shop?w=${iso(addDays(start, 7))}`, 'aria-label': 'Next week' }, '›')),
-    plan.length ? null : h('p', { class: 'note' }, 'Nothing planned this week yet. ', h('a', { href: `#/plan?w=${wk}` }, 'Plan some meals')),
+    plan.length
+      ? h('p', { class: 'muted small' }, 'For: ', plan.map((p) => `${fmtDay.format(new Date(p.day))} ${p.recipes?.title}`).join(' · '), ' — ', h('a', { href: `#/plan?w=${wk}` }, 'change plan'))
+      : h('p', { class: 'note' }, 'Nothing planned this week yet. ', h('a', { href: `#/plan?w=${wk}` }, 'Plan some meals')),
     buy.map((g) => [h('h2', { class: 'aisle' }, g.aisle), h('ul', { class: 'shop' }, g.items.map((i) => row(i)))]),
     extras.length ? [h('h2', { class: 'aisle' }, 'Extras'), h('ul', { class: 'shop' }, extras.map((e) => row(e, true)))] : null,
     h('form', {
@@ -463,6 +465,9 @@ async function route() {
 }
 
 signoutBtn.addEventListener('click', async () => { await db.auth.signOut(); recipes = null; location.hash = '#/'; route(); });
+// Reload fresh data when coming back to the app (e.g. after Sara changes the plan).
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { recipes = null; route(); } });
+addEventListener('pageshow', (e) => { if (e.persisted) route(); });
 addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
 db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_IN' || evt === 'SIGNED_OUT') route(); });
 route();
