@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>RedGiraffes Recipes – Pinterest authorisation</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main>
+<p><a href="../">RedGiraffes home</a></p>
+<h1>Pinterest authorisation</h1>
+<div id="result"><p>Waiting for Pinterest…</p></div>
+<p>This page only shows the code Pinterest sends back to RedGiraffes Recipes. Nothing is stored or sent anywhere. The code works once and expires within minutes.</p>
+</main>
+<script>
+const p = new URLSearchParams(location.search);
+const out = document.getElementById('result');
+const code = p.get('code');
+const error = p.get('error');
+out.textContent = '';
+if (code) {
+  const h = document.createElement('p'); h.textContent = 'Authorisation code:'; out.append(h);
+  const c = document.createElement('p'); c.style.cssText = 'font: 1.25rem/1.4 ui-monospace, monospace; overflow-wrap: anywhere;'; c.textContent = code; out.append(c);
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Copy code';
+  b.onclick = () => navigator.clipboard.writeText(code).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Copy failed: select the code and copy it'; });
+  out.append(b);
+  if (p.get('state')) { const s = document.createElement('p'); s.textContent = 'State: ' + p.get('state'); out.append(s); }
+} else if (error) {
+  const e = document.createElement('p'); e.textContent = 'Pinterest returned an error: ' + error + (p.get('error_description') ? ' – ' + p.get('error_description') : ''); out.append(e);
+} else {
+  const n = document.createElement('p'); n.textContent = 'No authorisation code in this link. Start the sign-in from RedGiraffes Recipes to get one.'; out.append(n);
+}
+history.replaceState(null, '', location.pathname);
+</script>
+</body>
+</html>
