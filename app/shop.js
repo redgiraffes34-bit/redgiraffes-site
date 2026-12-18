@@ -20,7 +20,7 @@ const UNITS = [
 const WHOLE_UNITS = new Set(['tin', 'pack', 'jar', 'bag', 'bottle', 'pot', 'sachet', 'bunch', 'head', 'clove', 'fillet', 'piece', 'stalk', 'slice', 'stick']);
 const SMALL_UNITS = new Set(['tsp', 'tbsp', 'pinch', 'dash', 'sprig', 'knob', 'mg']);
 
-const PREP = /\b(finely|roughly|thinly|thickly|coarsely|freshly|lightly|very|well|chopped|diced|minced|sliced|grated|crushed|peeled|deseeded|seeded|trimmed|shredded|halved|quartered|cubed|torn|beaten|melted|softened|rinsed|drained|cooked|uncooked|boneless|skinless|skin-on|bone-in|room temperature|at room temperature|to taste|to serve|optional|plus extra|plus more|for garnish|for serving|for frying|divided|packed|heaped|level|large|medium|small|big|good|fresh|ripe|whole|about|approx|roughly|zested|juiced|cut into [^,]*|into [^,]*|of)\b/g;
+const PREP = /\b(finely|roughly|thinly|thickly|coarsely|freshly|lightly|very|well|chopped|diced|minced|sliced|grated|crushed|peeled|deseeded|seeded|trimmed|shredded|halved|quartered|cubed|torn|beaten|melted|softened|rinsed|drained|cooked|uncooked|boneless|skinless|skin-on|bone-in|room temperature|at room temperature|to taste|to serve|optional|plus extra|plus more|for garnish|to garnish|garnish|for serving|for frying|divided|packed|heaped|level|large|medium|small|big|good|fresh|ripe|whole|about|approx|roughly|zested|juiced|cut into [^,]*|into [^,]*|of)\b/g;
 
 const SYNONYMS = [
   [/\bscallions?\b|\bgreen onions?\b|\bspring onions?\b/, 'spring onions'],
@@ -194,6 +194,17 @@ function tidyAmounts(it) {
     it.smallOnly = false;
     return;
   }
+  // Tinned things given by weight → whole 400 g tins.
+  if (/^(tinned tomatoes|chickpea|.*beans?|coconut milk|sweetcorn|lentils|passata)$/.test(it.key) || /tinned|canned/.test(it.key)) {
+    let tins = 0, other = false;
+    for (const a of parts) {
+      if (!a.any) continue;
+      if (a.unit === 'g' || a.unit === 'ml') tins += a.qty / 400;
+      else if (a.unit === 'tin' || !a.unit) tins += a.qty;
+      else other = true;
+    }
+    if (tins && !other) { it.amounts = new Map([['tin|400g', { qty: Math.max(1, Math.round(tins + 0.2)), unit: 'tin', size: '400g', any: true }]]); return; }
+  }
   // Fresh produce counted in some recipes and measured in cups/spoons in others: keep the count, note the extra.
   if (count?.any && parts.some((a) => VOLUME.has(a.unit))) {
     for (const [k, a] of it.amounts) if (VOLUME.has(a.unit)) it.amounts.delete(k);
@@ -241,24 +252,103 @@ export function buildList(lines) {
 }
 
 // Scale the leading quantity of an ingredient line for display ("2 onions" x2 -> "4 onions").
-export function scaleLine(text, factor) {
-  if (!factor || Math.abs(factor - 1) < 0.01) return text;
-  text = text.replace(/^(\s*)(\d+)-(\d+\/\d+)/, '$1$2 $3');
-  const re = new RegExp(String.raw`^(\s*)${QTY}(?:\s*(-|to)\s*${QTY})?`);
-  const m = text.match(re);
-  if (!m) return text;
-  const fmt = (v) => {
-    if (v >= 50) return String(Math.round(v / 5) * 5);
-    if (v >= 10) return String(Math.round(v));
-    const r = Math.round(v * 4) / 4, w = Math.floor(r), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[r - w] || '';
-    return (w ? String(w) : '') + f || String(+v.toFixed(2));
-  };
-  // Countable things (eggs, onions, sprigs, cloves) round up to whole numbers; measured things keep quarters.
-  const rest = text.slice(m[0].length);
-  const measured = /^\s*(g|kg|ml|l|oz|lbs?|pounds?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|litres?|liters?|grams?|ounces?|pints?|fl)\b/i.test(rest) || /^(g|kg|ml|l|oz|lb)\b/i.test(rest);
-  const f2 = (v) => (measured ? fmt(v) : String(Math.max(1, Math.ceil(v - 0.15))));
-  const a = f2(num(m[2]) * factor);
-  const b = m[4] ? `${m[3] === 'to' ? ' to ' : '–'}${f2(num(m[4]) * factor)}` : '';
-  return m[1] + a + b + text.slice(m[0].length);
+// ---- scaling policy ----
+// Recipes that make a set number of things (pies, a loaf, jars) or are bakes don't scale.
+const MAKES_TEXT = /\b(makes?|loaf|loaves|cakes?|muffins?|cookies?|biscuits?|buns?|rolls?|jars?|pies|puds?|pieces?|slices?|bars?|squares?|scones?|dumplings?|portions? of)\b/i;
+const BAKE_TITLE = /\b(cakes?|loaf|bread|brack|muffins?|cookies?|brownies?|biscuits?|scones?|tarts?|pastr(y|ies)|pasties|pies?|yorkshire|puddings?|crumble|jam|chutney|pickles?|focaccia|pizza dough|buns?|rolls|dumplings|pelmeni|pierogi|gyoza)\b/i;
+const BAKE_SECTION = /^(desert|dessert|bread|jams and chutney|baking)$/i;
+export function isFixedBatch(r) {
+  return MAKES_TEXT.test(r.servings || '') || BAKE_TITLE.test(r.title || '') || BAKE_SECTION.test(r.section || '');
+}
+// Whole or half batches only, never less than you need: 6→4 = 1×, 2→4 = 2×, 3→4 = 1½×, 8→4 = ½×.
+export function batchFactor(base, serves) {
+  if (!base || !serves) return 1;
+  return Math.max(0.5, Math.ceil((serves / base) * 2 - 0.01) / 2);
+}
+export function recipeFactor(r, serves) {
+  if (!serves || !r.base_servings || isFixedBatch(r)) return 1;
+  return batchFactor(r.base_servings, serves);
+}
+export const batchLabel = (f) => (f === 1 ? '' : `${{ 0.5: '½', 1.5: '1½', 2.5: '2½' }[f] || f}× the recipe`);
+
+const UNIT_WORD = String.raw`(lbs?|pounds?|oz|ounces?|fl\.?\s?oz|pints?|g|grams?|kg|kilos?|ml|l|litres?|liters?|cups?|tbsps?|tablespoons?|tbs|tsps?|teaspoons?|tins?|cans?|packs?|packets?|jars?|cubes?|sachets?|bags?|bottles?|pinch(?:es)?|dash(?:es)?|splash(?:es)?|cloves?|slices?|sprigs?|handfuls?|bunch(?:es)?|sticks?|stalks?|heads?|fillets?|pieces?)`;
+const SINGULAR = { lbs: 'lb', pounds: 'pound', ounces: 'ounce', pints: 'pint', grams: 'gram', cups: 'cup', tbsps: 'tbsp', tablespoons: 'tablespoon', tsps: 'tsp', teaspoons: 'teaspoon', tins: 'tin', cans: 'can', packs: 'pack', packets: 'packet', jars: 'jar', cubes: 'cube', sachets: 'sachet', bags: 'bag', bottles: 'bottle', cloves: 'clove', slices: 'slice', sprigs: 'sprig', handfuls: 'handful', bunches: 'bunch', sticks: 'stick', stalks: 'stalk', heads: 'head', fillets: 'fillet', pieces: 'piece', litres: 'litre', liters: 'liter' };
+const PLURAL = Object.fromEntries(Object.entries(SINGULAR).map(([p, s]) => [s, p]));
+
+const quarters = (v, min = 0.25) => {
+  v = Math.max(min, v);
+  const r = Math.round(v * 4) / 4, w = Math.floor(r), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[r - w] || '';
+  return (w ? String(w) : '') + f || '¼';
+};
+const roundMetric = (v) => (v >= 200 ? Math.round(v / 10) * 10 : v >= 20 ? Math.round(v / 5) * 5 : Math.max(1, Math.round(v)));
+
+// Format one amount for the unit it's in, after scaling and metric conversion.
+function amount(v, unit) {
+  const u = (unit || '').toLowerCase().replace(/\s/g, '');
+  if (/^(g|grams?|kg|kilos?|ml|l|litres?|liters?)$/.test(u)) return v >= 1000 && /^(g|grams?|ml)$/.test(u) ? null : String(/^(kg|kilos?|l|litres?|liters?)$/.test(u) ? quarters(v) : roundMetric(v));
+  if (/^(cups?|tbsps?|tablespoons?|tbs|tsps?|teaspoons?)$/.test(u)) return quarters(v);
+  // tins, packs, cubes, eggs, onions, cloves… whole ones, rounded up
+  return String(Math.max(1, Math.ceil(v - 0.1)));
+}
+
+/**
+ * Ingredient line for display: scales by `factor`, converts imperial weights to metric,
+ * rounds packs and countable things to whole ones, and scales amounts in brackets.
+ */
+export function scaleLine(text, factor = 1) {
+  let t = text.replace(/^(\s*)(\d+)-(\d+\/\d+)/, '$1$2 $3');
+  const re = new RegExp(String.raw`^(\s*)${QTY}(?:\s*(-|–|to)\s*${QTY})?(\s*)(${UNIT_WORD}\b\.?)?`, 'i');
+  const m = t.match(re);
+  if (!m) return t;
+  let [, lead, a, sep, b, gap, unit] = m;
+  let rest = t.slice(m[0].length);
+  if (unit && /^(pinch|dash|splash)/i.test(unit)) factor = 1;          // "a pinch" stays a pinch
+  if (/\bto taste\b/i.test(rest)) factor = 1;
+  let x = num(a) * factor, y = b ? num(b) * factor : null;
+  let u = unit || '';
+  // Some sites drop the unit ("450 Potatoes"): a big bare number is grams.
+  if (!u && num(a) >= 20 && !b && /^\s*[A-Za-z]/.test(rest)) u = 'g';
+  const imperial = /^(lbs?|pounds?|oz|ounces?|pints?|fl\.?\s?oz)\.?$/i.test(u.trim());
+  if (factor === 1 && !imperial && !(u === 'g' && !unit) && !(u === 'g' && /\b(canned|tinned)\b/i.test(rest))) {
+    return t.replace(/^(\s*)(\S+)\s*[-–]\s*\2\b/, '$1$2'); // as written, apart from "1-1" ranges
+  }
+  // Imperial → metric
+  const conv = { lb: [453.6, 'g'], lbs: [453.6, 'g'], pound: [453.6, 'g'], pounds: [453.6, 'g'], oz: [28.35, 'g'], ounce: [28.35, 'g'], ounces: [28.35, 'g'], pint: [568, 'ml'], pints: [568, 'ml'] };
+  const key = u.toLowerCase().replace(/\.$/, '').replace(/\s/g, '');
+  if (/^fl\.?oz$/.test(key)) { x *= 29.6; if (y) y *= 29.6; u = 'ml'; }
+  else if (conv[key]) { const [k, nu] = conv[key]; x *= k; if (y) y *= k; u = nu; }
+  // Tinned goods measured by weight → whole 400 g tins
+  if (u === 'g' && /\b(canned|tinned|tins? of|cans? of)\b/i.test(rest)) {
+    const n = Math.max(1, Math.round(x / 400));
+    return `${lead}${n} × 400g tin${n > 1 ? 's' : ''} ${rest.replace(/^\s*(of\s+)?(canned|tinned)\s+/i, '').replace(/^\s+/, '')}`;
+  }
+  let A = amount(x, u), B = y != null ? amount(y, u) : null;
+  if (A == null) { A = quarters(x / 1000); B = B == null && y != null ? quarters(y / 1000) : B; u = u === 'ml' ? 'litres' : 'kg'; } // big metric amounts
+  if (B != null && B === A) B = null;                                   // "1–1" → "1"
+  // singular/plural unit to match the number
+  const single = !B && /^(1|¼|½|¾)$/.test(A);
+  const ul = u.toLowerCase();
+  if (single && SINGULAR[ul]) u = u.slice(0, 1) === u.slice(0, 1).toUpperCase() ? SINGULAR[ul][0].toUpperCase() + SINGULAR[ul].slice(1) : SINGULAR[ul];
+  else if (!single && PLURAL[ul] && !/^(g|ml|kg|oz|lb|tbsp|tsp)$/.test(ul)) u = PLURAL[ul];
+  const space = u ? (/^(g|ml|kg)$/.test(u) ? '' : ' ') : '';
+  if (!u && factor !== 1) { // "1 white onions" → "1 white onion", "3 egg" → "3 eggs"
+    const NOUNS = { onions: 'onion', eggs: 'egg', potatoes: 'potato', tomatoes: 'tomato', carrots: 'carrot', peppers: 'pepper', lemons: 'lemon', limes: 'lime', shallots: 'shallot', leeks: 'leek', chillies: 'chilli', cloves: 'clove', breasts: 'breast', thighs: 'thigh' };
+    const sing = !B && A === '1';
+    rest = rest.replace(/\b([A-Za-z]+)\b/g, (w) => {
+      const lw = w.toLowerCase();
+      if (sing && NOUNS[lw]) return NOUNS[lw];
+      const pl = Object.keys(NOUNS).find((k) => NOUNS[k] === lw);
+      return !sing && pl ? pl : w;
+    });
+  }
+  const amountText = A + (B != null ? `${sep === 'to' ? ' to ' : '–'}${B}` : '');
+  // amounts in brackets, e.g. "(100g)", "(½ cup)"
+  if (factor !== 1) {
+    rest = rest.replace(/\(([^()]*)\)/g, (all, inner) => '(' + inner.replace(/(\d+(?:\.\d+)?|[¼½¾])\s*(g|kg|ml|oz|cups?)\b/gi, (_, n, un) => {
+      const v = num(n) * factor;
+      return /^(g|ml)$/i.test(un) ? `${roundMetric(v)}${un}` : `${quarters(v)} ${un}`;
+    }) + ')');
+  }
+  return lead + amountText + (u ? space + u : '') + (u ? gap || ' ' : gap) + rest.replace(/^\s+/, u ? '' : '');
 }
 export { parseLine as _parse };

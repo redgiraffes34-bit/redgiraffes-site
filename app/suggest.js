@@ -1,6 +1,6 @@
 // Dinner suggestions: quick on weeknights, no recent repeats,
 // share fresh ingredients with the rest of the week, vary the cuisine.
-import { _parse } from './shop.js?v=202612172329c';
+import { _parse } from './shop.js?v=202612180538d';
 
 const FRESH = /\b(onion|garlic|carrot|potato|tomato|pepper|courgette|aubergine|leek|celery|spinach|kale|lettuce|cabbage|cauliflower|broccoli|mushroom|squash|sweet potato|parsnip|cucumber|avocado|lemon|lime|ginger|chilli|spring onion|coriander|parsley|basil|mint|green beans|peas|chicken|beef|pork|lamb|turkey|mince|bacon|chorizo|sausage|salmon|cod|prawn|fish|cream|cheese|cheddar|parmesan|mozzarella|feta|halloumi|yoghurt|crème fraîche)/;
 const STAPLE = /\b(salt|pepper|oil|sugar|flour|stock|water|spice|powder|dried|paprika|cumin)\b/;

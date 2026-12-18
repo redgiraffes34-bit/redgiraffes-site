@@ -238,3 +238,6 @@ details.card textarea { margin: 0.5rem 0; }
   .check input:checked { animation: tick 0.25s ease-out; }
   @keyframes tick { 50% { transform: scale(1.25); } }
 }
+
+.batch-note { color: var(--muted); font-size: 0.85rem; margin: 0.3rem 0 0; min-height: 1em; }
+.batch-note:empty { display: none; }

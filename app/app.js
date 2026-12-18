@@ -1,8 +1,8 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine } from './shop.js?v=202612172329c';
-import { suggest, whyText, isDinner } from './suggest.js?v=202612172329c';
-import { parseRecipeText } from './parse-text.js?v=202612172329c';
+import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612180538d';
+import { suggest, whyText, isDinner } from './suggest.js?v=202612180538d';
+import { parseRecipeText } from './parse-text.js?v=202612180538d';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
@@ -67,14 +67,14 @@ function fail(e) { console.error(e); toast(e?.message || 'Something went wrong')
 const img = (url, cls = '') => { const u = safeUrl(url); return u ? h('img', { class: cls, src: u, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }) : h('div', { class: `noimg ${cls}` }); };
 const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } };
 let highlightId = null; // plan row to animate after the next render
-const factorFor = (r, serves) => (r.base_servings ? serves / r.base_servings : 1);
+const factorFor = (r, serves) => recipeFactor(r, serves);
 
 // ---------- data ----------
 const cache = { recipes: null, stats: new Map() };
 async function loadRecipes(force = false) {
   if (cache.recipes && !force) return cache.recipes;
   const [{ data, error }, s] = await Promise.all([
-    db.from('recipes').select('id,title,section,image_url,ingredients,total_min,base_servings,source_url,created_at').order('title'),
+    db.from('recipes').select('id,title,section,image_url,ingredients,total_min,base_servings,servings,source_url,created_at').order('title'),
     db.from('recipe_stats').select('*'),
   ]);
   if (error) throw error;
@@ -260,7 +260,7 @@ async function weekView(params) {
         if (!r) return null;
         return h('div.meal', { class: highlightId === p.id ? 'pop' : '' },
           h('a.meal-main', { href: `#/r/${r.id}?s=${p.servings}` }, img(r.image_url, 'thumb'),
-            h('span', {}, h('b', {}, r.title), h('small', {}, [mins(r.total_min), `for ${p.servings}`].filter(Boolean).join(' · ')))),
+            h('span', {}, h('b', {}, r.title), h('small', {}, [mins(r.total_min), isFixedBatch(r) ? (r.servings && /make|pie|loaf/i.test(r.servings) ? r.servings.split(',')[0] : 'as written') : (factorFor(r, p.servings) === 1 ? `for ${p.servings}` : `for ${p.servings} · ${batchLabel(factorFor(r, p.servings)).replace(' the recipe', '')}`)].filter(Boolean).join(' · ')))),
           h('div.meal-actions',
             isToday ? h('a.button.primary.small', { href: `#/cook/${r.id}?s=${p.servings}` }, 'Cook') : null,
             h('button.icon', { 'aria-label': `Swap ${r.title} for another idea`, title: 'Swap', onclick: () => swap(p) }, '↻'),
@@ -350,9 +350,15 @@ async function recipeView(id, params) {
     db.from('cooked').select('cooked_on').eq('recipe_id', id).order('cooked_on', { ascending: false }),
   ]);
   if (error) throw error;
-  let serves = +params.get('s') || DEFAULT_SERVES;
+  const fixed = isFixedBatch(r) || !r.base_servings;
+  let serves = fixed ? null : (+params.get('s') || r.base_servings);
   const ingList = h('ul.ingredients');
-  const drawIng = () => ingList.replaceChildren(...r.ingredients.map((i) => h('li', {}, scaleLine(i, factorFor(r, serves)))));
+  const batchNote = h('p.batch-note', { 'aria-live': 'polite' });
+  const drawIng = () => {
+    const f = fixed ? 1 : factorFor(r, serves);
+    ingList.replaceChildren(...r.ingredients.map((i) => h('li', {}, scaleLine(i, f))));
+    batchNote.textContent = f === 1 ? (serves && serves !== r.base_servings ? `Recipe as written (serves ${r.base_servings}) covers ${serves}` : '') : `Showing ${batchLabel(f)} (it serves ${r.base_servings})`;
+  };
   drawIng();
   const src = safeUrl(r.source_url);
   const { data: upcoming } = await db.from('plan').select('day').eq('recipe_id', id).gte('day', iso(todayUTC())).order('day').limit(1);
@@ -371,7 +377,7 @@ async function recipeView(id, params) {
         h('span', {}, h('b', {}, iso(day) === iso(start) ? 'Tonight' : fmtWeekday.format(day)), h('small', {}, `${fmtShort.format(day)}${what ? ' · ' + what : ' · free'}`))));
     })));
     if (!d) return;
-    const { error } = await db.from('plan').insert({ day: iso(d), recipe_id: id, servings: serves, kind: 'cook' });
+    const { error } = await db.from('plan').insert({ day: iso(d), recipe_id: id, servings: serves || DEFAULT_SERVES, kind: 'cook' });
     if (error) return fail(error);
     toast(`Planned for ${fmtWeekday.format(d)}`, { label: 'See week', run: () => { location.hash = `#/?w=${iso(mondayOf(d))}`; } });
   }
@@ -383,10 +389,11 @@ async function recipeView(id, params) {
       h('p.muted', {}, [r.section, mins(r.total_min) && `⏱ ${mins(r.total_min)}`, made].filter(Boolean).join(' · ')),
       plannedNote,
       h('div.actions',
-        h('a.button.primary.big', { href: `#/cook/${id}?s=${serves}`, onclick: (e) => { e.currentTarget.href = `#/cook/${id}?s=${serves}`; } }, '👩‍🍳  Start cooking'),
+        h('a.button.primary.big', { href: `#/cook/${id}${serves ? '?s=' + serves : ''}`, onclick: (e) => { e.currentTarget.href = `#/cook/${id}${serves ? '?s=' + serves : ''}`; } }, '👩‍🍳  Start cooking'),
         h('button.big', { onclick: planIt }, '📅  Plan it')),
       h('div.ing-head', h('h2', {}, 'Ingredients'),
-        r.base_servings ? stepper(serves, (v) => { serves = v; drawIng(); }) : h('span.muted.small', {}, r.servings ? `Serves ${r.servings}` : 'As written')),
+        fixed ? h('span.muted.small', {}, r.servings ? (/make|loaf|pie|jar/i.test(r.servings) ? r.servings : `Makes ${r.servings}`) : 'As written') : stepper(serves, (v) => { serves = v; drawIng(); })),
+      batchNote,
       ingList,
       r.steps.length ? [h('h2', {}, 'Method'), h('ol.steps', r.steps.filter((s) => !s.startsWith('## ')).map((s) => h('li', {}, s)))] : null,
       r.notes ? [h('h2', {}, 'Notes'), h('p.pre', {}, r.notes)] : null,
@@ -435,8 +442,8 @@ const TIME_RE = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*(hours?|hrs?|minutes?|mins?
 async function cookView(id, params) {
   const { data: r, error } = await db.from('recipes').select('*').eq('id', id).single();
   if (error) throw error;
-  const serves = +params.get('s') || DEFAULT_SERVES;
-  const f = factorFor(r, serves);
+  const serves = +params.get('s') || r.base_servings || null;
+  const f = serves ? factorFor(r, serves) : 1;
   const steps = r.steps.filter((s) => !s.startsWith('## '));
   const total = steps.length + 2; // ingredients + steps + done
   let i = 0;
@@ -459,7 +466,7 @@ async function cookView(id, params) {
     back.disabled = i === 0;
     next.hidden = i === total - 1;
     if (i === 0) {
-      fill(stage, h('p.step-no', {}, `Get ready · for ${serves}`), h('h2', {}, 'Ingredients'),
+      fill(stage, h('p.step-no', {}, f === 1 ? 'Get ready' : `Get ready · ${batchLabel(f)}`), h('h2', {}, 'Ingredients'),
         h('ul.check-list', r.ingredients.map((ing, k) => {
           const box = h('input', { type: 'checkbox', checked: got.has(k), onchange: () => (box.checked ? got.add(k) : got.delete(k)) });
           return h('li', {}, h('label.check', {}, box, h('span', {}, scaleLine(ing, f))));
