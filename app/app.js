@@ -1,8 +1,8 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612181900e';
-import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612181900e';
-import { parseRecipeText } from './parse-text.js?v=202612181900e';
+import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612190650f';
+import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612190650f';
+import { parseRecipeText } from './parse-text.js?v=202612190650f';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
@@ -99,16 +99,19 @@ async function recentIds() {
 // ---------- live updates (Supabase Realtime) ----------
 let live = [];
 let lastRouteAt = 0;
-function stopLive() { for (const ch of live) db.removeChannel(ch); live = []; }
+function stopLive() { for (const ch of live) { try { db.removeChannel(ch); } catch { /* already gone */ } } live = []; }
+// Each subscription gets a unique name: supabase-js reuses a channel with the same name, and adding
+// listeners to one that is already subscribed throws.
+const chName = (base) => `${base}-${Math.random().toString(36).slice(2, 10)}`;
+function addLive(make) { try { live.push(make()); } catch (e) { console.warn('Live updates unavailable', e); } }
 function watchPlan(from, to) {
   let t;
-  const ch = db.channel(`plan-${from}`).on('postgres_changes', { event: '*', schema: 'public', table: 'plan' }, (p) => {
+  addLive(() => db.channel(chName(`plan-${from}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'plan' }, (p) => {
     const day = (p.new && p.new.day) || (p.old && p.old.day);
     if (day && (day < from || day > to)) return;
     if (Date.now() - lastRouteAt < 2500 || document.querySelector('dialog[open]')) return; // our own change, or busy
     clearTimeout(t); t = setTimeout(() => route(), 400);
-  }).subscribe();
-  live.push(ch);
+  }).subscribe());
 }
 // Ticks made without signal are queued on the phone and sent when it's back online.
 const PENDING = 'rg-pending';
@@ -710,7 +713,7 @@ async function shopView(params) {
       h('ul.shop', check.map((i) => row(i)))) : null);
 
   // Live: ticks from the other phone appear straight away.
-  live.push(db.channel(`shop-${wk}`).on('postgres_changes', { event: '*', schema: 'public', table: 'shopping', filter: `week_start=eq.${wk}` }, (p) => {
+  addLive(() => db.channel(chName(`shop-${wk}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'shopping', filter: `week_start=eq.${wk}` }, (p) => {
     if (p.eventType === 'DELETE') { if (p.old?.is_extra) route(); return; }
     const rec = p.new;
     if (!rec?.item) return;
