@@ -1,8 +1,8 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612190650f';
-import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612190650f';
-import { parseRecipeText } from './parse-text.js?v=202612190650f';
+import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612201415p';
+import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612201415p';
+import { parseRecipeText } from './parse-text.js?v=202612201415p';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
@@ -79,10 +79,13 @@ async function loadRecipes(force = false) {
   ]);
   if (error) throw error;
   if (s.error) throw s.error;
-  cache.recipes = data;
+  cache.recipes = data.map(tidyRecipe);
   cache.stats = new Map(s.data.map((x) => [x.id, x]));
   return data;
 }
+// Post-it dishes may be saved with no ingredients or method at all.
+function tidyRecipe(r) { if (r) { r.ingredients ||= []; r.steps ||= []; } return r; }
+const isPostIt = (r) => !r.ingredients?.length;
 const byId = (id) => cache.recipes?.find((r) => r.id === id);
 const statOf = (id) => cache.stats.get(id) || { times_cooked: 0, last_cooked: null };
 const invalidate = () => { cache.recipes = null; };
@@ -295,7 +298,7 @@ async function weekView(params) {
           h('a.meal-main', { href: `#/r/${r.id}?s=${p.servings}` }, img(r.image_url, 'thumb'),
             h('span', {}, h('b', {}, r.title), h('small', {}, [mins(r.total_min), isFixedBatch(r) ? (r.servings && /make|pie|loaf/i.test(r.servings) ? r.servings.split(',')[0] : 'as written') : (factorFor(r, p.servings) === 1 ? `for ${p.servings}` : `for ${p.servings} · ${batchLabel(factorFor(r, p.servings)).replace(' the recipe', '')}`)].filter(Boolean).join(' · ')))),
           h('div.meal-actions',
-            isToday ? h('a.button.primary.small', { href: `#/cook/${r.id}?s=${p.servings}` }, 'Cook') : null,
+            isToday ? h('a.button.primary.small', { href: isPostIt(r) ? `#/r/${r.id}` : `#/cook/${r.id}?s=${p.servings}` }, isPostIt(r) ? 'Open' : 'Cook') : null,
             h('button.icon', { 'aria-label': `Swap ${r.title} for another idea`, title: 'Swap', onclick: () => swap(p) }, '↻'),
             h('button.icon', { 'aria-label': `More options for ${r.title}`, title: 'More', onclick: () => more(p, r) }, '⋯')));
       }),
@@ -361,7 +364,7 @@ async function recipesView(params) {
     favStrip.hidden = !!(state.q || state.s || state.f !== 'all');
     list.replaceChildren(...rows.map((r) => {
       const st = statOf(r.id);
-      return h('li', {}, h('a.tile', { href: `#/r/${r.id}` }, st.times_cooked >= 3 ? h('span.fav', { 'aria-label': 'Favourite' }, '♥') : null, img(r.image_url),
+      return h('li', {}, h('a.tile', { href: `#/r/${r.id}` }, st.times_cooked >= 3 ? h('span.fav', { 'aria-label': 'Favourite' }, '♥') : null, isPostIt(r) ? h('span.postit-tag', { 'aria-label': 'Post-it, no recipe yet' }, '📝') : null, img(r.image_url),
         h('span.title', {}, r.title),
         h('span.meta', {}, [mins(r.total_min), st.times_cooked ? `made ${st.times_cooked}×` : null].filter(Boolean).join(' · ') || r.section || '')));
     }));
@@ -472,6 +475,8 @@ async function recipeView(id, params) {
     db.from('cooked').select('cooked_on').eq('recipe_id', id).order('cooked_on', { ascending: false }),
   ]);
   if (error) throw error;
+  tidyRecipe(r);
+  const postIt = isPostIt(r);
   const fixed = isFixedBatch(r) || !r.base_servings;
   let serves = fixed ? null : (+params.get('s') || r.base_servings);
   const ingList = h('ul.ingredients');
@@ -511,12 +516,15 @@ async function recipeView(id, params) {
       h('p.muted', {}, [r.section, mins(r.total_min) && `⏱ ${mins(r.total_min)}`, made].filter(Boolean).join(' · ')),
       plannedNote,
       h('div.actions',
-        h('a.button.primary.big', { href: `#/cook/${id}${serves ? '?s=' + serves : ''}`, onclick: (e) => { e.currentTarget.href = `#/cook/${id}${serves ? '?s=' + serves : ''}`; } }, '👩‍🍳  Start cooking'),
+        postIt ? null : h('a.button.primary.big', { href: `#/cook/${id}${serves ? '?s=' + serves : ''}`, onclick: (e) => { e.currentTarget.href = `#/cook/${id}${serves ? '?s=' + serves : ''}`; } }, '👩‍🍳  Start cooking'),
         h('button.big', { onclick: planIt }, '📅  Plan it')),
-      h('div.ing-head', h('h2', {}, 'Ingredients'),
-        fixed ? h('span.muted.small', {}, r.servings ? (/make|loaf|pie|jar/i.test(r.servings) ? r.servings : `Makes ${r.servings}`) : 'As written') : stepper(serves, (v) => { serves = v; drawIng(); })),
-      batchNote,
-      ingList,
+      postIt ? h('div.postit',
+        h('p', {}, h('b', {}, '📝 Post-it dish'), ' — no ingredients saved yet, so it won’t add anything to the shopping list.'),
+        h('a.button.small', { href: `#/edit/${id}` }, 'Add ingredients')) : [
+        h('div.ing-head', h('h2', {}, 'Ingredients'),
+          fixed ? h('span.muted.small', {}, r.servings ? (/make|loaf|pie|jar/i.test(r.servings) ? r.servings : `Makes ${r.servings}`) : 'As written') : stepper(serves, (v) => { serves = v; drawIng(); })),
+        batchNote,
+        ingList],
       r.steps.length ? [h('h2', {}, 'Method'), h('ol.steps', r.steps.filter((s) => !s.startsWith('## ')).map((s) => h('li', {}, s)))] : null,
       r.notes ? [h('h2', {}, 'Notes'), h('p.pre', {}, r.notes)] : null,
       h('div.footer-links',
@@ -564,6 +572,8 @@ const TIME_RE = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*(hours?|hrs?|minutes?|mins?
 async function cookView(id, params) {
   const { data: r, error } = await db.from('recipes').select('*').eq('id', id).single();
   if (error) throw error;
+  tidyRecipe(r);
+  if (isPostIt(r)) { location.replace(`#/r/${id}`); return; }
   const serves = +params.get('s') || r.base_servings || null;
   const f = serves ? factorFor(r, serves) : 1;
   const steps = r.steps.filter((s) => !s.startsWith('## '));
@@ -647,7 +657,7 @@ async function shopView(params) {
   const allItems = [...buy.flatMap((g) => g.items.map((i) => i.key)), ...extras.map((e) => e.item)];
   const updateRemaining = () => {
     const left = allItems.filter((k) => !isTicked(k)).length;
-    remaining.textContent = left ? `${left} of ${allItems.length} to get` : 'All done 🎉';
+    remaining.textContent = !allItems.length ? 'Nothing on the list yet' : left ? `${left} of ${allItems.length} to get` : 'All done 🎉';
     bar.firstChild.style.width = `${allItems.length ? ((allItems.length - left) / allItems.length) * 100 : 0}%`;
     bar.classList.toggle('done', !left && allItems.length > 0);
   };
@@ -691,6 +701,7 @@ async function shopView(params) {
     meals.length
       ? h('div.for', meals.map((m) => h('a.for-chip', { href: `#/r/${m.r.id}?s=${m.servings}` }, `${fmtDay.format(utcDay(m.day)).split(' ')[0]} · ${m.r.title}`)))
       : h('p.note', {}, 'No dinners planned this week. ', h('a', { href: `#/?w=${wk}` }, 'Plan the week')),
+    meals.some((m) => isPostIt(m.r)) ? h('p.muted.small', {}, `📝 No ingredients saved for ${meals.filter((m) => isPostIt(m.r)).map((m) => m.r.title).join(', ')} — add what you need as extras.`) : null,
     meals.length ? bar : null,
     meals.length ? h('div.shop-actions',
       remaining,
@@ -800,7 +811,7 @@ async function addView(params) {
 async function editView(id) {
   const { data, error } = await db.from('recipes').select('*').eq('id', id).single();
   if (error) throw error;
-  editForm(data, 'Edit recipe');
+  editForm(tidyRecipe(data), 'Edit recipe');
 }
 async function editForm(r0, heading) {
   await loadRecipes();
@@ -897,7 +908,7 @@ async function route() {
 }
 addEventListener('hashchange', () => {
   const go = () => { scrollTo(0, 0); return route(); };
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go);
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const vt = document.startViewTransition(go); vt.ready.catch(() => {}); vt.finished.catch(() => {}); }
   else go();
 });
 document.addEventListener('visibilitychange', () => {

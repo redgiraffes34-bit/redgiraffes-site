@@ -1,6 +1,6 @@
 // Dinner suggestions: quick on weeknights, no recent repeats,
 // share fresh ingredients with the rest of the week, vary the cuisine.
-import { _parse } from './shop.js?v=202612190650f';
+import { _parse } from './shop.js?v=202612201415p';
 
 const FRESH = /\b(onion|garlic|carrot|potato|tomato|pepper|courgette|aubergine|leek|celery|spinach|kale|lettuce|cabbage|cauliflower|broccoli|mushroom|squash|sweet potato|parsnip|cucumber|avocado|lemon|lime|ginger|chilli|spring onion|coriander|parsley|basil|mint|green beans|peas|chicken|beef|pork|lamb|turkey|mince|bacon|chorizo|sausage|salmon|cod|prawn|fish|cream|cheese|cheddar|parmesan|mozzarella|feta|halloumi|yoghurt|crème fraîche)/;
 const STAPLE = /\b(salt|pepper|oil|sugar|flour|stock|water|spice|powder|dried|paprika|cumin)\b/;
@@ -37,7 +37,7 @@ export function suggest(recipes, ctx) {
 
   const scored = [];
   for (const r of recipes) {
-    if (!r.ingredients?.length || !isDinner(r)) continue;
+    if (!isDinner(r)) continue; // post-its (no ingredients) compete at a neutral score
     if (ctx.plannedIds.has(r.id) || ctx.exclude.has(r.id)) continue;
     let s = Math.random() * 2;                         // keep it fresh
     if (SIDE_SECTION.test(r.section || '')) s -= 1.5;  // more likely a side than a dinner
@@ -45,7 +45,7 @@ export function suggest(recipes, ctx) {
     const t = r.total_min;
     if (weeknight) {
       if (t && t <= 30) s += 3; else if (t && t <= 45) s += 1.5; else if (t && t > 60) s -= 4;
-      else if (!t && r.ingredients.length <= 10) s += 0.5;
+      else if (!t && (r.ingredients?.length || 0) <= 10) s += 0.5;
     } else if (t && t > 45) s += 1;                   // weekend: room for a longer cook
     let shared = 0;
     for (const k of freshKeys(r)) if (weekKeys.has(k)) shared++;

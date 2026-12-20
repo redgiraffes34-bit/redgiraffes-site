@@ -260,3 +260,10 @@ details.card textarea { margin: 0.5rem 0; }
 .fridge-card .missing { color: oklch(60% 0.13 60); }
 .fridge-card .allset { color: var(--good); font-weight: 600; }
 .fridge-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+/* ---- post-it dishes ---- */
+.postit { background: oklch(93% 0.09 95); color: oklch(30% 0.05 80); border-radius: var(--radius); padding: 0.8rem 1rem; margin: 1rem 0; transform: rotate(-0.6deg); box-shadow: var(--shadow); }
+.postit p { margin: 0 0 0.6rem; }
+.postit .button { background: oklch(30% 0.05 80); color: oklch(97% 0.02 95); border-color: transparent; }
+.tile { position: relative; }
+.postit-tag { position: absolute; top: 0.4rem; left: 0.4rem; z-index: 1; background: oklch(93% 0.09 95); border-radius: 999px; padding: 0.1rem 0.4rem; font-size: 0.85rem; }
