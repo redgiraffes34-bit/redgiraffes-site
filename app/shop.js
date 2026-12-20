@@ -11,7 +11,7 @@ const UNITS = [
   [/^(mg)$/, 'mg'], [/^(ml|mls|millilit(re|er)s?)$/, 'ml'], [/^(l|lit(re|er)s?)$/, 'l'],
   [/^(tsp|tsps|teaspoons?|t)$/, 'tsp'], [/^(tbsp|tbsps|tbs|tablespoons?|tbl)$/, 'tbsp'],
   [/^(cups?|c)$/, 'cup'], [/^(oz|ounces?)$/, 'oz'], [/^(lb|lbs|pounds?)$/, 'lb'], [/^(pints?)$/, 'pint'],
-  [/^(cloves?)$/, 'clove'], [/^(cans?|tins?)$/, 'tin'], [/^(packs?|packets?|pkts?|pkgs?|packages?)$/, 'pack'],
+  [/^(cloves?)$/, 'clove'], [/^(cans?|tins?|cartons?)$/, 'tin'], [/^(packs?|packets?|pkts?|pkgs?|packages?)$/, 'pack'],
   [/^(bunch(es)?)$/, 'bunch'], [/^(handfuls?)$/, 'handful'], [/^(pinch(es)?)$/, 'pinch'], [/^(dash(es)?|splash(es)?|drizzle)$/, 'dash'],
   [/^(sprigs?)$/, 'sprig'], [/^(slices?)$/, 'slice'], [/^(sticks?)$/, 'stick'], [/^(heads?)$/, 'head'], [/^(knobs?)$/, 'knob'],
   [/^(jars?)$/, 'jar'], [/^(sachets?)$/, 'sachet'], [/^(pots?|tubs?)$/, 'pot'], [/^(bags?)$/, 'bag'], [/^(bottles?)$/, 'bottle'],
@@ -34,7 +34,7 @@ const SYNONYMS = [
   [/\bground pork\b|\bpork mince\b/, 'pork mince'], [/\bground turkey\b|\bturkey mince\b/, 'turkey mince'],
   [/\bchicken breasts?( fillets?)?\b/, 'chicken breasts'], [/\bchicken thighs?( fillets?)?\b/, 'chicken thighs'],
   [/\bonions?\b(?! (powder|granules))/, 'onions'], [/\bcarrots?\b/, 'carrots'], [/\bpotatoe?s?\b/, 'potatoes'],
-  [/\btomatoe?s\b(?! (puree|paste))/, 'tomatoes'], [/\b(chopped|crushed|diced) tomatoes\b|\btinned tomatoes\b|\bcanned tomatoes\b/, 'tinned tomatoes'],
+  [/\b(chopped|crushed|diced|plum) tomatoes\b|\btinned tomatoes\b|\bcanned tomatoes\b/, 'tinned tomatoes'], [/\btomatoe?s\b(?! (puree|paste))/, 'tomatoes'],
   [/\btomato (puree|paste)\b/, 'tomato purée'], [/\bparmesan( cheese)?\b|\bparmigiano[- ]reggiano\b/, 'parmesan'],
   [/\b(sharp |mature |strong )?cheddar( cheese)?\b/, 'cheddar'], [/\bmozzarella( cheese)?\b/, 'mozzarella'],
   [/\b(all[- ]purpose|plain) flour\b|^flour$/, 'plain flour'], [/\bcornflour\b|\bcorn ?starch\b/, 'cornflour'],
@@ -46,10 +46,10 @@ const SYNONYMS = [
 ];
 
 const STAPLES = /\b(salt|black pepper|pepper|olive oil|vegetable oil|oil|sugar|caster sugar|brown sugar|honey|plain flour|self[- ]raising flour|cornflour|baking powder|bicarbonate|baking soda|vinegar|soy sauce|worcestershire|stock|stock cubes?|bay leaves|dried |paprika|cumin|coriander seeds|ground |turmeric|cinnamon|nutmeg|oregano|thyme|chilli flakes|chilli powder|garlic powder|onion powder|curry powder|garam masala|spice mix|seasoning|cajun|mustard|ketchup|mayonnaise|tomato purée|vanilla|sesame oil|fish sauce|sriracha|tabasco|water|ice)\b/;
-const FRIDGE_STAPLES = /\b(milk|butter)\b/;
+const FRIDGE_STAPLES = /(?<!(coconut|almond|oat|soya?|condensed|evaporated|buttermilk) )\bmilk\b|(?<!(peanut|almond|cashew|nut|apple) )\bbutter\b/;
 
 const AISLES = [
-  ['Fruit & veg', /\b(onion|garlic|carrot|potato|tomato(?!.*(tin|purée|paste|sauce|passata|ketchup|salsa))|pepper(?!corn)s?$|peppers|courgette|aubergine|leek|celery|spinach|kale|lettuce|gem|rocket|cabbage|cauliflower|broccoli|mushroom|squash|pumpkin|sweet potato|parsnip|swede|beetroot|cucumber|avocado|lemon|lime|orange|apple|banana|berries|grapes|mango|pineapple|ginger|chilli|spring onions|shallot|coriander$|parsley|basil|mint|dill|chives|rosemary|sage$|thyme$|tarragon|fresh|herbs?|asparagus|green beans|peas$|sugar snap|mangetout|corn on|beansprouts|pak choi|fennel|radish|salad)/],
+  ['Fruit & veg', /\b(onion|garlic|carrot|potato|(?<!tinned )tomato(?!.*(tin|purée|paste|sauce|passata|ketchup|salsa))|pepper(?!corn)s?$|peppers|courgette|aubergine|leek|celery|spinach|kale|lettuce|gem|rocket|cabbage|cauliflower|broccoli|mushroom|squash|pumpkin|sweet potato|parsnip|swede|beetroot|cucumber|avocado|lemon|lime|orange|apple|banana|berries|grapes|mango|pineapple|ginger|chilli|spring onions|shallot|coriander$|parsley|basil|mint|dill|chives|rosemary|sage$|thyme$|tarragon|fresh|herbs?|asparagus|green beans|peas$|sugar snap|mangetout|corn on|beansprouts|pak choi|fennel|radish|salad)/],
   ['Meat & fish', /\b(chicken|beef|pork|lamb|turkey|mince|chuck|brisket|roast|gammon|veal|venison|bacon|lardons|pancetta|chorizo|sausage|ham|prosciutto|steak|duck|salmon|cod|haddock|tuna steak|prawn|shrimp|fish|mussels|squid|anchov)/],
   ['Dairy & eggs', /\b(milk|cream|butter|cheese|cheddar|parmesan|mozzarella|feta|halloumi|ricotta|mascarpone|yogh?urt|crème fraîche|creme fraiche|eggs?|soured cream|sour cream|paneer|goats?)/],
   ['Bread & bakery', /\b(bread|tortilla|wrap|pitta|pita|naan|flatbread|baguette|rolls?|buns?|breadcrumbs|panko|brioche|pastry|puff|filo)/],
@@ -80,7 +80,16 @@ function num(s) {
 
 const QTY = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d+\s*[¼½¾⅓⅔⅛⅕]|[¼½¾⅓⅔⅛⅕]|\d+(?:[.,]\d+)?)`;
 
+// Some sites (HelloFresh) write units as "200 milliliter(s)", "75 grams", "2 unit(s)", "1 carton(s)".
+export function tidyUnits(t) {
+  return String(t)
+    .replace(/(\d)\s*millilit(?:er|re)s?\(s\)/gi, '$1ml').replace(/(\d)\s*millilit(?:er|re)s?\b/gi, '$1ml')
+    .replace(/(\d)\s*grams?\b/gi, '$1g').replace(/(\d)\s*kilograms?\b/gi, '$1kg')
+    .replace(/(\d)\s*units?\(s\)\s*/gi, '$1 ')
+    .replace(/\b([a-z]+?)\((?:e?s)\)/gi, '$1');
+}
 export function parseLine(raw) {
+  raw = tidyUnits(raw);
   raw = raw.replace(/(^|\s)(\d+)-(\d+\/\d+)/, '$1$2 $3');
   let s = ' ' + raw.toLowerCase().replace(/\u00a0/g, ' ').replace(/[–—]/g, '-') + ' ';
   s = s.replace(/\([^)]*\)/g, ' ');                       // drop (notes)
@@ -88,8 +97,8 @@ export function parseLine(raw) {
   s = s.replace(/\bhalf\s+(an?\s+)?/, ' 0.5 ');
   let qty = null, unit = null, size = null;
   // "1 x 400g tin ..." / "2 (400g) tins" / "400g tin"
-  let m = s.match(new RegExp(String.raw`^\s*${QTY}\s*(?:x\s*)?(\d+(?:\.\d+)?)\s*(g|ml)\s+(tins?|cans?|jars?|packs?|packets?|pots?|tubs?|bags?|bottles?)\b`));
-  if (m) { qty = num(m[1]); size = `${m[2]}${m[3]}`; unit = 'tin'; for (const [re, u] of UNITS) if (re.test(m[4])) unit = u; s = s.slice(m[0].length); }
+  let m = s.match(new RegExp(String.raw`^\s*(?:${QTY}\s*(?:[x×]\s*|\s+))?(\d+(?:\.\d+)?)\s*(g|ml)\s+(tins?|cans?|cartons?|jars?|packs?|packets?|pots?|tubs?|bags?|bottles?)\b`));
+  if (m) { qty = m[1] ? num(m[1]) : 1; size = `${m[2]}${m[3]}`; unit = 'tin'; for (const [re, u] of UNITS) if (re.test(m[4])) unit = u; s = s.slice(m[0].length); }
   if (!m) {
     m = s.match(new RegExp(String.raw`^\s*${QTY}(?:\s*(?:-|to)\s*${QTY})?\s*(?:(?:heaped|heaping|level|generous|large|small|medium|big|good|scant|rounded|x)\s+)*([a-z]+\.?)?\b`));
     if (m) {
@@ -122,6 +131,7 @@ export function parseLine(raw) {
   if (!name) name = raw.trim().toLowerCase();
   if (unit === 'leaf' && /^bay$/.test(name)) { name = 'bay leaves'; unit = null; }
   if (/^bay leaf$/.test(name)) name = 'bay leaves';
+  if (name === 'tomatoes' && (unit === 'tin' || /\b(tins?|cans?|canned|tinned|cartons?)\b|\b(chopped|crushed|diced|plum) tomatoes/.test(raw.toLowerCase()))) name = 'tinned tomatoes';
 
   if (unit === 'cup') {
     if (LIQUID.test(name)) { unit = 'ml'; qty = (qty || 1) * CUP_ML; }
@@ -196,14 +206,14 @@ function tidyAmounts(it) {
   }
   // Tinned things given by weight → whole 400 g tins.
   if (/^(tinned tomatoes|chickpea|.*beans?|coconut milk|sweetcorn|lentils|passata)$/.test(it.key) || /tinned|canned/.test(it.key)) {
-    let tins = 0, other = false;
+    let tins = 0, other = false, measured = 0, mu = '', counted = false;
     for (const a of parts) {
       if (!a.any) continue;
-      if (a.unit === 'g' || a.unit === 'ml') tins += a.qty / 400;
-      else if (a.unit === 'tin' || !a.unit) tins += a.qty;
+      if (a.unit === 'g' || a.unit === 'ml') { tins += a.qty / 400; measured += a.qty; mu = a.unit; }
+      else if (a.unit === 'tin' || !a.unit) { tins += a.qty; counted = true; }
       else other = true;
     }
-    if (tins && !other) { it.amounts = new Map([['tin|400g', { qty: Math.max(1, Math.round(tins + 0.2)), unit: 'tin', size: '400g', any: true }]]); return; }
+    if (tins && !other) { const sz = /coconut milk|passata/.test(it.key) ? '400ml' : '400g'; const whole = Math.max(1, Math.round(tins + 0.2)); if (measured && !counted && whole * 400 - measured >= 80) it.need = `${Math.round(measured / 10) * 10}${/400ml/.test(sz) ? 'ml' : mu}`; it.amounts = new Map([[`tin|${sz}`, { qty: Math.max(1, Math.round(tins + 0.2)), unit: 'tin', size: sz, any: true }]]); return; }
   }
   // Fresh produce counted in some recipes and measured in cups/spoons in others: keep the count, note the extra.
   if (count?.any && parts.some((a) => VOLUME.has(a.unit))) {
@@ -213,9 +223,17 @@ function tidyAmounts(it) {
 }
 
 // lines: [{text, recipe}]  -> { buy: [{aisle, items:[...]}], check: [...] }
+// Things served one per person (fillets, breasts, steaks…) scale to the exact number of people,
+// not to the nearest half-batch: 4 people from a 3-fillet recipe is 4 fillets, not 5.
+export const PORTION_RE = /\b(fillets?|breasts?|steaks?|chops?|thighs?|drumsticks?|legs? of|burgers?|patties|sausages?|portions?|escalopes?|cutlets?)\b/i;
+export function exactFactor(r, serves) {
+  if (!serves || isFixedBatch(r) || !r.base_servings) return recipeFactor(r, serves);
+  return serves / r.base_servings;
+}
 export function buildList(lines) {
   const items = new Map();
-  for (const { text, recipe, factor = 1 } of lines) {
+  for (const { text, recipe, factor: batch = 1, exact } of lines) {
+    const factor = exact != null && PORTION_RE.test(text) ? exact : batch;
     const p = parseLine(text);
     if (/^(boiling |cold |warm |hot )?(water|ice)\b/.test(p.name)) continue;
     const key = singular(p.name);
@@ -235,6 +253,7 @@ export function buildList(lines) {
     tidyAmounts(it);
     const herb = /^(coriander|parsley|basil|mint|dill|chives|rosemary|tarragon|sage|thyme)$/.test(it.key) && ![...it.amounts.values()].some((a) => a.unit === 'g');
     it.amount = herb ? '1 bunch or pot' : describe([...it.amounts.values()].map((a) => ({ ...a, qty: a.any ? a.qty : null })));
+    if (it.need) it.amount += ` (${it.need} needed)`;
     it.recipes = [...it.recipes];
     if (herb) it.smallOnly = false;
     const nm = it.name.toLowerCase();
@@ -271,8 +290,8 @@ export function recipeFactor(r, serves) {
 }
 export const batchLabel = (f) => (f === 1 ? '' : `${{ 0.5: '½', 1.5: '1½', 2.5: '2½' }[f] || f}× the recipe`);
 
-const UNIT_WORD = String.raw`(lbs?|pounds?|oz|ounces?|fl\.?\s?oz|pints?|g|grams?|kg|kilos?|ml|l|litres?|liters?|cups?|tbsps?|tablespoons?|tbs|tsps?|teaspoons?|tins?|cans?|packs?|packets?|jars?|cubes?|sachets?|bags?|bottles?|pinch(?:es)?|dash(?:es)?|splash(?:es)?|cloves?|slices?|sprigs?|handfuls?|bunch(?:es)?|sticks?|stalks?|heads?|fillets?|pieces?)`;
-const SINGULAR = { lbs: 'lb', pounds: 'pound', ounces: 'ounce', pints: 'pint', grams: 'gram', cups: 'cup', tbsps: 'tbsp', tablespoons: 'tablespoon', tsps: 'tsp', teaspoons: 'teaspoon', tins: 'tin', cans: 'can', packs: 'pack', packets: 'packet', jars: 'jar', cubes: 'cube', sachets: 'sachet', bags: 'bag', bottles: 'bottle', cloves: 'clove', slices: 'slice', sprigs: 'sprig', handfuls: 'handful', bunches: 'bunch', sticks: 'stick', stalks: 'stalk', heads: 'head', fillets: 'fillet', pieces: 'piece', litres: 'litre', liters: 'liter' };
+const UNIT_WORD = String.raw`(lbs?|pounds?|oz|ounces?|fl\.?\s?oz|pints?|g|grams?|kg|kilos?|ml|l|litres?|liters?|cups?|tbsps?|tablespoons?|tbs|tsps?|teaspoons?|tins?|cans?|cartons?|packs?|packets?|jars?|cubes?|sachets?|bags?|bottles?|pinch(?:es)?|dash(?:es)?|splash(?:es)?|cloves?|slices?|sprigs?|handfuls?|bunch(?:es)?|sticks?|stalks?|heads?|fillets?|pieces?)`;
+const SINGULAR = { lbs: 'lb', pounds: 'pound', ounces: 'ounce', pints: 'pint', grams: 'gram', cups: 'cup', tbsps: 'tbsp', tablespoons: 'tablespoon', tsps: 'tsp', teaspoons: 'teaspoon', tins: 'tin', cans: 'can', cartons: 'carton', packs: 'pack', packets: 'packet', jars: 'jar', cubes: 'cube', sachets: 'sachet', bags: 'bag', bottles: 'bottle', cloves: 'clove', slices: 'slice', sprigs: 'sprig', handfuls: 'handful', bunches: 'bunch', sticks: 'stick', stalks: 'stalk', heads: 'head', fillets: 'fillet', pieces: 'piece', litres: 'litre', liters: 'liter' };
 const PLURAL = Object.fromEntries(Object.entries(SINGULAR).map(([p, s]) => [s, p]));
 
 const quarters = (v, min = 0.25) => {
@@ -295,8 +314,9 @@ function amount(v, unit) {
  * Ingredient line for display: scales by `factor`, converts imperial weights to metric,
  * rounds packs and countable things to whole ones, and scales amounts in brackets.
  */
-export function scaleLine(text, factor = 1) {
-  let t = text.replace(/^(\s*)(\d+)-(\d+\/\d+)/, '$1$2 $3');
+export function scaleLine(text, factor = 1, exact = factor) {
+  if (exact !== factor && PORTION_RE.test(text)) factor = exact;
+  let t = tidyUnits(text).replace(/^(\s*)(\d+)-(\d+\/\d+)/, '$1$2 $3');
   const re = new RegExp(String.raw`^(\s*)${QTY}(?:\s*(-|–|to)\s*${QTY})?(\s*)(${UNIT_WORD}\b\.?)?`, 'i');
   const m = t.match(re);
   if (!m) return t;

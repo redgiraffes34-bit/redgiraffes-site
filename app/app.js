@@ -1,12 +1,12 @@
 // RedGiraffes Recipes v2 — private dinner planner for Paul and Sara.
 // Plain modules, no build step. DOM is built with h() (no innerHTML), so it runs under Trusted Types.
-import { buildList, scaleLine, recipeFactor, isFixedBatch, batchLabel } from './shop.js?v=202612201415p';
-import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612201415p';
-import { parseRecipeText } from './parse-text.js?v=202612201415p';
+import { buildList, scaleLine, recipeFactor, exactFactor, isFixedBatch, batchLabel } from './shop.js?v=202612201625s';
+import { suggest, whyText, isDinner, freshKeys } from './suggest.js?v=202612201625s';
+import { parseRecipeText } from './parse-text.js?v=202612201625s';
 
 const SUPABASE_URL = 'https://xhyxptbfbuoovwnotiik.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_vFxOgKP0Cwh9xhz1PoSwdA_1Yco9ttF';
-const DEFAULT_SERVES = 4;
+const DEFAULT_SERVES = 2; // dinners default to two; big-batch bakes and pies stay as written
 
 await new Promise((r) => (window.supabase ? r() : addEventListener('load', r, { once: true })));
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -84,7 +84,18 @@ async function loadRecipes(force = false) {
   return data;
 }
 // Post-it dishes may be saved with no ingredients or method at all.
-function tidyRecipe(r) { if (r) { r.ingredients ||= []; r.steps ||= []; } return r; }
+function tidyRecipe(r) { if (r) { r.ingredients ||= []; r.steps = (r.steps || []).map(cleanStep).filter(Boolean); } return r; }
+// Some imported methods arrive as HTML ("<p><span>Peel the garlic&#39;s…"): show plain text, a line per paragraph.
+const ENTITIES = { nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', deg: '°', frac12: '½', frac14: '¼', frac34: '¾' };
+function cleanStep(s) {
+  s = String(s ?? '');
+  if (!/[<&\u00a0]/.test(s)) return s.trim();
+  return s.replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]*>/g, '')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&([a-z0-9]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
+    .replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ')
+    .split('\n').map((x) => x.trim()).filter(Boolean).join('\n');
+}
 const isPostIt = (r) => !r.ingredients?.length;
 const byId = (id) => cache.recipes?.find((r) => r.id === id);
 const statOf = (id) => cache.stats.get(id) || { times_cooked: 0, last_cooked: null };
@@ -478,12 +489,12 @@ async function recipeView(id, params) {
   tidyRecipe(r);
   const postIt = isPostIt(r);
   const fixed = isFixedBatch(r) || !r.base_servings;
-  let serves = fixed ? null : (+params.get('s') || r.base_servings);
+  let serves = fixed ? null : (+params.get('s') || DEFAULT_SERVES);
   const ingList = h('ul.ingredients');
   const batchNote = h('p.batch-note', { 'aria-live': 'polite' });
   const drawIng = () => {
     const f = fixed ? 1 : factorFor(r, serves);
-    ingList.replaceChildren(...r.ingredients.map((i) => h('li', {}, scaleLine(i, f))));
+    ingList.replaceChildren(...r.ingredients.map((i) => h('li', {}, scaleLine(i, f, fixed ? 1 : exactFactor(r, serves)))));
     batchNote.textContent = f === 1 ? (serves && serves !== r.base_servings ? `Recipe as written (serves ${r.base_servings}) covers ${serves}` : '') : `Showing ${batchLabel(f)} (it serves ${r.base_servings})`;
   };
   drawIng();
@@ -601,7 +612,7 @@ async function cookView(id, params) {
       fill(stage, h('p.step-no', {}, f === 1 ? 'Get ready' : `Get ready · ${batchLabel(f)}`), h('h2', {}, 'Ingredients'),
         h('ul.check-list', r.ingredients.map((ing, k) => {
           const box = h('input', { type: 'checkbox', checked: got.has(k), onchange: () => (box.checked ? got.add(k) : got.delete(k)) });
-          return h('li', {}, h('label.check', {}, box, h('span', {}, scaleLine(ing, f))));
+          return h('li', {}, h('label.check', {}, box, h('span', {}, scaleLine(ing, f, serves ? exactFactor(r, serves) : 1))));
         })));
     } else if (i <= steps.length) {
       const text = steps[i - 1];
@@ -646,7 +657,7 @@ async function shopView(params) {
   if (error) throw error;
   if (e2) throw e2;
   const meals = plan.map((p) => ({ ...p, r: byId(p.recipe_id) })).filter((m) => m.r);
-  const lines = meals.flatMap((m) => m.r.ingredients.map((text) => ({ text, recipe: m.r.title, factor: factorFor(m.r, m.servings) })));
+  const lines = meals.flatMap((m) => m.r.ingredients.map((text) => ({ text, recipe: m.r.title, factor: factorFor(m.r, m.servings), exact: exactFactor(m.r, m.servings) })));
   const { buy, check } = buildList(lines);
   try { localStorage.setItem('rg-shop', JSON.stringify({ wk, range: `${fmtShort.format(start)} – ${fmtShort.format(end)}`, buy, check, extras: marks.filter((m) => m.is_extra).map((m) => m.item), ticked: marks.filter((m) => m.checked).map((m) => m.item.toLowerCase()) })); } catch { /* storage full */ }
   const marked = new Map(marks.map((m) => [m.item.toLowerCase(), m]));
